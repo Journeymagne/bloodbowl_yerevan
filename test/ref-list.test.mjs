@@ -75,7 +75,7 @@ test("teams, star players and inducements are rows that say what tells them apar
   assert.equal(view.querySelectorAll("a.g-list-row").length, 37);
   assert.match(view.querySelector('a.g-list-row[href="#/teams/human"] .g-list-row__desc').textContent, /^Tier \d · Core$/);
   renderRefSection("star-players");
-  assert.equal(view.querySelectorAll("a.g-list-row").length, 75);
+  assert.equal(view.querySelectorAll("a.g-list-row").length, 81);
   assert.match(view.querySelector('a.g-list-row[href="#/rotten-rick-bupkeis"] .g-list-row__desc').textContent, /^95K · Sylvanian Spotlight$/);
 });
 
@@ -292,6 +292,12 @@ test("a team narrows by name, and the list of teams, stars and inducements all a
   renderRefSection("star-players");
   type("#ref-list-query", "rotten");
   assert.deepEqual(view.querySelectorAll("a.g-list-row").map((row) => row.getAttribute("href")), ["#/rotten-rick-bupkeis"]);
+  type("#ref-list-query", "Hall of Fame");
+  assert.equal(view.querySelectorAll("a.g-list-row").length, 6);
+  for (const name of ["Marivanna", "Divinor Verdant"]) {
+    type("#ref-list-query", name);
+    assert.deepEqual(view.querySelectorAll("a.g-list-row").map((row) => row.getAttribute("href")), ["#/hateful-duo"]);
+  }
   renderRefSection("inducements");
   type("#ref-list-query", "training");
   assert.equal(view.querySelector("a.g-list-row .g-list-row__title").textContent, "Additional Training");

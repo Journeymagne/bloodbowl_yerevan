@@ -131,12 +131,11 @@ test("the stars: their places, Take and Remove; a mega star takes two", () => {
   const row = taken.querySelectorAll(".g-prep-ind__star").find((each) => each.querySelector(".g-prep-ind__name").textContent === "Akhorne The Squirrel");
   assert.equal(row.querySelector("[data-prep-star]").textContent, "Remove");
   assert.equal(taken.querySelector(".g-prep-ind__list--stars .g-prep__note").textContent, "Star places: 1 of 2. A Mega Star takes two.");
-  // A Mega Star (the reference marks none yet: here Griff is one) says its two places.
-  const megaPage = (page) => (page.title === "Griff Oberwald" ? { ...page, tags: [...page.tags, "Mega Star"] } : page);
-  const mega = { ...data, starPlayers: data.starPlayers.map(megaPage), pages: data.pages.map(megaPage) };
-  const megaRows = mount(inducementsMarkup(modelAt(THEY_BOUGHT, { category: "stars" }, { reference: mega })));
-  const megaGriff = megaRows.querySelectorAll(".g-prep-ind__star").find((each) => each.querySelector(".g-prep-ind__name").textContent === "Griff Oberwald");
-  assert.equal(megaGriff.querySelector(".g-prep-ind__note").textContent, `${formatMoney(300)} · Mega Star · 2 places`);
+  const elves = source("elves", "Stoned Grove", "teams/wood-elves", players("elf", [0, 0, 0, 0, 0, 0, 0, 0]), 400);
+  const megaRows = mount(inducementsMarkup(modelAt([], { category: "stars" }, { ours: elves })));
+  const duo = megaRows.querySelectorAll(".g-prep-ind__star").find((each) => each.querySelector(".g-prep-ind__name").textContent === "Hateful Duo");
+  assert.equal(duo.querySelector(".g-prep-ind__note").textContent, `${formatMoney(345)} · Mega Star · 2 places`);
+  assert.ok(!duo.querySelector("[data-prep-star]").hasAttribute("aria-disabled"));
 });
 
 test("the opponent does not lock our purchases; our saved basket stays locked", () => {

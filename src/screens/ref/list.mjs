@@ -52,7 +52,12 @@ export function skillCategories(data) {
 export function listRows(data, section, { query = "", category = "all" } = {}) {
   const wanted = normalizeText(query);
   return sectionPages(data, section).filter((page) => {
-    if (wanted && !normalizeText(page.title).includes(wanted)) return false;
+    if (wanted) {
+      const names = section === "star-players"
+        ? [page.title, ...(page.starPlayer?.members ?? []).map(member => member.title), ...(page.tags ?? [])]
+        : [page.title];
+      if (!names.some(name => normalizeText(name).includes(wanted))) return false;
+    }
     return section !== "skills" || category === "all" || (page.tags ?? []).includes(category);
   });
 }
@@ -75,7 +80,8 @@ function teamLine(page) {
 }
 
 function starLine(page) {
-  return [page.starPlayer?.cost, page.starPlayer?.availability].filter(Boolean).join(" · ");
+  const collection = page.tags?.find(tag => tag === "Hall of Fame");
+  return [page.starPlayer?.cost, collection, page.starPlayer?.availability].filter(Boolean).join(" · ");
 }
 
 function inducementLine(page) {

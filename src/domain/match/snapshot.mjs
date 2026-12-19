@@ -7,10 +7,12 @@ import { costToNumber } from "../roster/values.mjs";
 
 export function starProfiles(item) {
   return (item.members || []).map((page, index) => {
+    const player = { id: `star-${page.slug}`, name: page.title, number: `★${index + 1}`, kind: "star", temporary: true };
+    if (page.profile) return { ...player, ...page.profile, value: index === 0 ? item.cost : 0, slug: item.slug };
     const line = page.body.split("\n").find(row => /^\|\s*\d+\s*\|/.test(row));
     const cells = line?.split("|").slice(1, -1).map(cell => cell.trim()) || [];
     const skills = [...String(cells[6] || "").matchAll(/\[\[([^\]]+)\]\]/g)].map(match => match[1]);
-    return { id: `star-${page.slug}`, name: page.title, number: `★${index + 1}`, kind: "star", temporary: true,
+    return { ...player,
       stats: Object.fromEntries(["ma", "st", "ag", "pa", "ar"].map((stat, i) => [stat, cells[i] || "-"])),
       skills, keywords: String(cells[7] || '').split(',').map(tag => tag.replace(/\[\[|\]\]/g, '').trim()).filter(Boolean),
       value: costToNumber(page.starPlayer?.cost), slug: page.slug };

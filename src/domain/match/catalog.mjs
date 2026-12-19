@@ -37,8 +37,11 @@ export function starAvailable(star, side) {
   if (/any team/i.test(access)) return !/except/i.test(access) || !access.split(/except/i)[1].split(/[,;]/).some(value => canonical(value.trim()) === league);
   return access.split(/[,;]/).some(value => {
     const requiredLeague = canonical(value.trim());
-    return Boolean(requiredLeague && requiredLeague === league)
-      || Boolean(/Favoured of/i.test(value) && side.roster.favouredChoice && value.toLowerCase().includes(side.roster.favouredChoice.toLowerCase()));
+    if (requiredLeague) return requiredLeague === league;
+    if (/Favoured of/i.test(value)) {
+      return Boolean(side.roster.favouredChoice && value.toLowerCase().includes(side.roster.favouredChoice.toLowerCase()));
+    }
+    return teamHasSpecialRule(side.reference, value.trim());
   });
 }
 
@@ -63,11 +66,12 @@ export function matchCatalog(side, data) {
   const stars = pages.filter(page => !children.has(page.slug) && costToNumber(page.starPlayer?.cost) > 0)
     .map(page => {
       const partner = PAIRS[page.slug] && pages.find(item => item.slug === PAIRS[page.slug]);
+      const members = page.starPlayer.members ?? (partner ? [page, partner] : [page]);
       const mega = /mega[- ]?star/i.test([...page.tags, page.body.match(/\|[^\n]+\|/g)?.join(" ") || ""].join(" "));
       return { id: `star:${page.slug}`, title: partner ? `${page.title} & ${partner.title}` : page.title,
         cost: costToNumber(page.starPlayer.cost), limit: 1, category: "stars", slug: page.slug,
-        body: page.body, members: partner ? [page, partner] : [page], star: page, mega,
-        slots: mega ? MATCH_RULES.megaStarSlots : 1, spaces: partner ? 2 : 1 };
+        body: page.body, members, star: page, mega,
+        slots: mega ? MATCH_RULES.megaStarSlots : 1, spaces: members.length };
     });
   return [...COMMON.map(item => commonItem(item, side, data)), ...stars];
 }

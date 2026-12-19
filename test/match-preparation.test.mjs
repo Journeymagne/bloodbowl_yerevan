@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { expandCollections } from "../src/data/reference.mjs";
 import { matchBudget, validateBasket } from "../src/domain/match/budget.mjs";
 import { matchCatalog, starAvailable, catalogAccess } from "../src/domain/match/catalog.mjs";
-import { createMatchSnapshots, matchPlayers } from "../src/domain/match/snapshot.mjs";
+import { createMatchSnapshots, matchPlayers, starProfiles } from "../src/domain/match/snapshot.mjs";
 import { weatherResult } from "../src/domain/match/weather.mjs";
 
 function fixtures(specialRules = "Old World Classic") {
@@ -160,6 +160,57 @@ test("paired stars use a single purchase with two profiles; child is not purchas
   data.pages = [{ ...data.starPlayers.pop(), kind: "starPlayer" }];
   const stars = matchCatalog(preparation.home, data).filter(item => item.category === "stars");
   assert.equal(stars.length, 1); assert.equal(stars[0].cost, 205); assert.equal(stars[0].spaces, 2); assert.equal(stars[0].slots, 1);
+});
+
+for (const locale of ["en", "ru"]) {
+  test(`Hall of Fame hires use the league or team rule and the season two profiles (${locale})`, () => {
+    const data = expandCollections(JSON.parse(readFileSync(new URL(`../public/data.${locale}.json`, import.meta.url), "utf8")));
+    const side = { roster: {}, reference: data.teams.find(team => team.slug === "teams/wood-elves") };
+    const stars = matchCatalog(side, data).filter(item => item.star?.tags.includes("Hall of Fame"));
+    assert.deepEqual(Object.fromEntries(stars.map(item => [item.slug, item.cost])), {
+      "finubar-the-ballfarer": 290, "goblin-sanya": 125, "hateful-duo": 345, krane: 260,
+      "uncle-levon-the-unbroken": 270, "valkyrie-8": 250,
+    });
+    const profiles = stars.flatMap(starProfiles);
+    assert.equal(profiles.length, 7);
+    assert.ok(profiles.every(player => player.skills.includes("Loner (4+)")));
+    assert.equal(profiles.find(player => player.name === "Krane").stats.st, "5");
+    assert.equal(profiles.find(player => player.name === "Uncle Levon the Unbroken").stats.ar, "9+");
+    assert.ok(profiles.find(player => player.name === "Valkyrie 8").skills.includes("Dodge"));
+    const available = selectedLeague => stars.filter(item => catalogAccess(item, { ...side, roster: { selectedLeague } })).map(item => item.slug);
+    assert.deepEqual(available("Elven Kingdoms League"), ["finubar-the-ballfarer", "hateful-duo"]);
+    assert.deepEqual(available("Woodland League"), ["hateful-duo"]);
+    assert.deepEqual(available("Badlands Brawl"), ["krane"]);
+    for (const league of ["Old World Classic", "Chaos Clash"]) {
+      assert.deepEqual(available(league), ["uncle-levon-the-unbroken", "valkyrie-8"]);
+    }
+    const sanya = stars.find(item => item.slug === "goblin-sanya");
+    assert.deepEqual(data.teams.filter(reference => catalogAccess(sanya, { reference, roster: {} })).map(team => team.title),
+      ["Black Orc", "Dwarf", "Goblin", "Necromantic Horror", "Shambling Undead", "Snotling", "Tomb Kings", "Underworld Denizens", "Vampire"]);
+  });
+}
+
+test("Hateful Duo costs 345k once, takes both star slots and puts both Wardancers into the match", () => {
+  const data = expandCollections(JSON.parse(readFileSync(new URL("../public/data.en.json", import.meta.url), "utf8")));
+  const { sources } = fixtures();
+  sources.home.team.baseTeamSlug = "teams/wood-elves";
+  Object.assign(sources.home.team.roster, { selectedLeague: "Woodland League", treasury: 400 });
+  let prep = readyRosters(createPreparation(sources, data));
+  const act = (side, action) => applyPreparationAction(prep, side, action, data);
+  prep = act("home", { type: "basket", id: "star:hateful-duo", quantity: 1 });
+  assert.throws(() => act("home", { type: "basket", id: "star:akhorne-the-squirrel", quantity: 1 }), { code: "MATCH_STAR_LIMIT" });
+  for (const type of ["lock-basket", "confirm"]) {
+    for (const side of ["home", "away"]) prep = act(side, { type });
+  }
+  const { home } = createMatchSnapshots(prep, data);
+  assert.equal(home.budget.chosen, 345);
+  assert.equal(home.purchases.length, 1);
+  assert.equal(home.purchases[0].spaces, 2);
+  const stars = home.players.filter(player => player.kind === "star");
+  assert.deepEqual(stars.map(player => [player.name, player.stats.ar]), [["Marivanna", "7+"], ["Divinor Verdant", "8+"]]);
+  assert.equal(new Set(stars.map(player => player.id)).size, 2);
+  assert.ok(stars.every(player => player.skills.includes("Evasive") && !player.skills.includes("Dodge")));
+  assert.equal(stars[0].value + stars[1].value, 345);
 });
 
 test("availability normalizes league aliases and respects Any Team exclusions", () => {

@@ -30,7 +30,7 @@ test("four groups, in the order a coach reaches for them, and every page they na
 test("a section counts its list, and the league rules count the overview cards too", () => {
   const items = refGroups(en, { overviewCount: 7 }).flatMap((group) => group.items);
   const count = (key) => items.find((item) => item.key === key).count;
-  assert.deepEqual([count("skills"), count("traits"), count("teams"), count("star-players"), count("inducements"), count("rules")], [82, 38, 37, 75, 24, 12]);
+  assert.deepEqual([count("skills"), count("traits"), count("teams"), count("star-players"), count("inducements"), count("rules")], [82, 38, 37, 81, 24, 12]);
   assert.equal(items.find((item) => item.key === "skills").href, "#/ref/skills");
   assert.equal(items.find((item) => item.key === "general-information-weather").href, "#/weather");
   assert.equal(sectionPages(en, "cheatsheets").length, 0);

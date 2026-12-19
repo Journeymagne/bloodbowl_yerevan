@@ -518,26 +518,24 @@ function getKind(section) {
   return "page";
 }
 
-function extractTeamMeta(markdown) {
+function extractMeta(markdown, patterns) {
   const meta = {};
-  const patterns = [
-    ["rerolls", /\*\*Rerolls:\*\*\s*([^\n]+)/i],
-    ["apothecary", /\*\*Apothecary:\*\*\s*([^\n]+)/i],
-    ["league", /\*\*League:\*\*\s*([^\n]+)/i],
-    ["specialRules", /\*\*Special Rules:\*\*\s*([^\n]+)/i],
-    ["rerolls", /\*\*Рероллы:\*\*\s*([^\n]+)/i],
-    ["apothecary", /\*\*Апотекарий:\*\*\s*([^\n]+)/i],
-    ["league", /\*\*Лига:\*\*\s*([^\n]+)/i],
-    ["specialRules", /\*\*Специальные правила:\*\*\s*([^\n]+)/i],
-  ];
-
-  for (const [key, pattern] of patterns) {
+  for (const [key, pattern] of Object.entries(patterns)) {
     const match = markdown.match(pattern);
     if (match) {
       meta[key] = key === "cost" ? normalizeCost(match[1]) : stripFormatting(match[1]);
     }
   }
+  return meta;
+}
 
+function extractTeamMeta(markdown) {
+  const meta = extractMeta(markdown, {
+    rerolls: /\*\*(?:Rerolls|Рероллы):\*\*\s*([^\n]+)/i,
+    apothecary: /\*\*(?:Apothecary|Апотекарий):\*\*\s*([^\n]+)/i,
+    league: /\*\*(?:League|Лига):\*\*\s*([^\n]+)/i,
+    specialRules: /\*\*(?:Special Rules|Специальные правила):\*\*\s*([^\n]+)/i,
+  });
   // The English vault writes the label twice: `**Apothecary:** Apothecary:
   // Available`. Every screen then had to strip it back off, and one of them
   // did it by matching English prose, which is why a Russian coach could not
@@ -547,24 +545,22 @@ function extractTeamMeta(markdown) {
   return meta;
 }
 
-function extractStarPlayerMeta(markdown) {
-  const meta = {};
-  const patterns = [
-    ["availability", /\*\*Availability:\*\*\s*([^\n]+)/i],
-    ["cost", /\*\*Cost:\*\*\s*([^\n]+)/i],
-    ["teams", /\*\*Teams:\*\*\s*([^\n]+)/i],
-    ["availability", /\*\*Доступность:\*\*\s*([^\n]+)/i],
-    ["cost", /\*\*Цена:\*\*\s*([^\n]+)/i],
-    ["teams", /\*\*Команды:\*\*\s*([^\n]+)/i],
-  ];
-
-  for (const [key, pattern] of patterns) {
-    const match = markdown.match(pattern);
-    if (match) {
-      meta[key] = key === "cost" ? normalizeCost(match[1]) : stripFormatting(match[1]);
-    }
+function extractStarPlayerMeta(markdown, table) {
+  const meta = extractMeta(markdown, {
+    availability: /\*\*(?:Availability|Доступность):\*\*\s*([^\n]+)/i,
+    cost: /\*\*(?:Cost|Цена):\*\*\s*([^\n]+)/i,
+    teams: /\*\*(?:Teams|Команды):\*\*\s*([^\n]+)/i,
+  });
+  // A shared card has one price and one named row per player.
+  if (table?.header.includes("Player") && table.rows.length) {
+    meta.members = table.rows.map(row => ({
+      title: row.Player, slug: slugify(row.Player),
+      profile: {
+        stats: { ma: row.MA, st: row.ST, ag: row.AG, pa: row.PA, ar: row.AR },
+        skills: splitListCell(row.Skills), keywords: splitListCell(row.Keywords),
+      },
+    }));
   }
-
   return meta;
 }
 
@@ -694,7 +690,7 @@ async function buildLocaleData(resolvedFiles) {
         meta: extractTeamMeta(page.body),
         roster,
       } : undefined,
-      starPlayer: page.kind === "starPlayer" ? extractStarPlayerMeta(page.body) : undefined,
+      starPlayer: page.kind === "starPlayer" ? extractStarPlayerMeta(page.body, tables[0]) : undefined,
     };
   });
 
