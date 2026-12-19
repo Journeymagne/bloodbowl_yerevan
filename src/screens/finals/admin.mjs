@@ -57,29 +57,8 @@ export function teamName({ team, user }) {
 
 function teamSelect(entries, selected, attribute, label) {
   const options = entries.map((entry) => `<option value="${escapeHtml(entry.id)}"${selected === entry.id ? " selected" : ""}>`
-    + `${escapeHtml(entry.option ?? teamName(entry))}</option>`).join("");
+    + `${escapeHtml(teamName(entry))}</option>`).join("");
   return `<select ${attribute} aria-label="${escapeHtml(label)}"><option value="">${escapeHtml(label)}</option>${options}</select>`;
-}
-
-function swapMarkup(finals, visit, latest) {
-  if (!finals.canSwap || latest?.status !== "draft") return "";
-  const teams = new Map(finals.entries.map(entry => [entry.id, entry]));
-  const swiss = latest.pairings.filter(pair => !pair.slot);
-  const quarters = latest.roundNumber === 1 ? latest.pairings.filter(pair => pair.slot?.startsWith("Q")) : [];
-  const choices = [quarters, swiss].filter(group => group.length > 1).flatMap(group => group.flatMap(pair => {
-    const table = t("adminSeason.tableN", { table: pair.tableNumber });
-    const position = pair.slot || (pair.awayEntryId ? t("finals.swissShort") : t("adminSeason.status.bye").toUpperCase());
-    return [pair.homeEntryId, pair.awayEntryId].filter(Boolean).map(id => ({
-      id, pair, group, option: `${position} · ${table} · ${teamName(teams.get(id))}`,
-    }));
-  }));
-  if (!choices.length) return "";
-  const first = choices.find(entry => entry.id === visit.swapEntry);
-  const others = choices.filter(entry => entry.group === first?.group && entry.pair !== first.pair);
-  const from = teamSelect(choices, visit.swapEntry, "data-swap-entry", t("finals.swapEntry"));
-  const to = teamSelect(others, visit.swapOther, first ? "data-swap-other" : "data-swap-other disabled", t("finals.swapOther"));
-  const button = command(visit, "swap", t("finals.swap"), { kind: "outline", disabled: !others.some(entry => entry.id === visit.swapOther) });
-  return `<div class="g-finals__actions">${from}${to}${button}</div>`;
 }
 
 function enrollmentMarkup(finals, visit, latest) {
@@ -158,7 +137,7 @@ export function controlsMarkup(finals, visit) {
   return `<section class="g-finals__panel"><div class="g-finals__bar"><h2>${escapeHtml(title)}</h2>`
     + `${progressMarkup(finals, visit, latest)}</div><div class="g-finals__bar"><div>${limitMarkup(visit.limit, min, save)}</div>`
     + `${withdrawalMarkup(finals, visit, latest)}</div>`
-    + `${swapMarkup(finals, visit, latest)}${enrollmentMarkup(finals, visit, latest)}${decision}</section>`;
+    + `${enrollmentMarkup(finals, visit, latest)}${decision}</section>`;
 }
 
 function auditDetails(action, details) {

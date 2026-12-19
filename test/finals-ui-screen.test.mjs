@@ -222,23 +222,56 @@ test("Draft swaps stay within the same draw, change tables and include the team 
     rounds: [{ roundNumber: 1, status: "draft", pairings }] };
   await manage(context, { ...live, finals: draft });
   api.reply("POST /api/finals/f/swap", 200, { ...live, finals: { ...draft, revision: 8 } });
-  const choices = () => [...root.querySelector("[data-swap-other]").querySelectorAll("option")]
-    .map(option => option.getAttribute("value")).filter(Boolean).sort();
-  const swap = '[data-finals-action="swap"]';
-  assert.ok(root.querySelector(swap)?.hasAttribute("disabled"));
-  fill("[data-swap-entry]", "e0");
+  const card = (id) => `[data-swap-team="${id}"]`;
+  const choices = () => [...root.querySelectorAll("[data-swap-target]")].map(item => item.dataset.swapTeam).sort();
+  assert.equal(root.querySelectorAll("[data-swap-team]").length, 7);
+  assert.equal(root.querySelectorAll("[data-pair-row]").length, 4);
+  assert.match(root.querySelector('[data-pair-row="bye"]').textContent, /BYE/);
+  assertCspSafe(root);
+  click(card("e0"));
   assert.deepEqual(choices(), ["e3", "e4"]);
-  fill("[data-swap-other]", "e4");
-  fill("[data-swap-entry]", "e8");
-  assert.ok(root.querySelector(swap).hasAttribute("disabled"));
+  assert.equal(root.querySelector(card("e0")).getAttribute("aria-pressed"), "true");
+  click(card("e7"));
+  assert.equal(api.calls.length, 1);
+  fireEvent(root.querySelector(card("e7")), "keydown", { key: "Escape" });
+  assert.deepEqual(choices(), []);
+  click(card("e0"));
+  click(card("e8"));
   assert.deepEqual(choices(), ["e10"]);
-  assert.match(root.querySelector("[data-swap-other]").textContent, /BYE/);
-  fill("[data-swap-other]", "e10");
-  click(swap);
+  click(card("e8"));
+  assert.deepEqual(choices(), []);
+  click(card("e8"));
+  click(card("e10"));
   await settle();
   assert.deepEqual(api.calls[1].body, { revision: 7, entryId: "e8", otherEntryId: "e10" });
   assert.equal(api.calls.at(-1).key, "GET /api/games");
-  assert.ok(root.querySelector(swap).hasAttribute("disabled"));
+  assert.deepEqual(choices(), []);
+  assert.ok(root.querySelector("[data-undo-swap]"));
+  api.reply("POST /api/finals/f/swap", 200, { ...live, finals: { ...draft, revision: 9 } });
+  click("[data-undo-swap]");
+  await settle();
+  assert.deepEqual(api.calls.filter(c => c.key.endsWith("/swap")).at(-1).body,
+    { revision: 8, entryId: "e8", otherEntryId: "e10" });
+  assert.equal(root.querySelector("[data-undo-swap]"), null);
+});
+
+test("Swaps wait for the server and drop the selection if another admin has started the round", async context => {
+  const pairings = [pair, { ...pair, id: "q2", tableNumber: 2, slot: "Q2", homeEntryId: "e3", awayEntryId: "e4" }];
+  const draft = { ...finals, status: "draft", currentRound: 0, canSwap: true, canDiscard: true,
+    rounds: [{ roundNumber: 1, status: "draft", pairings }] };
+  await manage(context, { ...live, finals: draft });
+  const gate = api.hold("POST /api/finals/f/swap");
+  api.reply("GET /api/finals?admin=1", 200, live);
+  click('[data-swap-team="e0"]');
+  click('[data-swap-team="e4"]');
+  assert.ok(root.querySelector("[data-swap-team]").hasAttribute("disabled"));
+  click('[data-swap-team="e3"]');
+  assert.equal(api.calls.filter(c => c.key.endsWith("/swap")).length, 1);
+  gate.release({ status: 409, body: { error: { code: "FINALS_CHANGED" } } });
+  await settle();
+  assert.equal(root.querySelector("[data-swap-team]"), null);
+  assert.equal(root.querySelector("[data-undo-swap]"), null);
+  assert.ok(root.querySelector("[data-edit-score]"));
 });
 
 test("Late and returning teams come from separate lists and use the latest revision after confirmation", async (context) => {

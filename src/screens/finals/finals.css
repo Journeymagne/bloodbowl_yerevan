@@ -251,6 +251,135 @@
 .g-finals__pair > :first-child > small { margin-bottom: var(--space-6); }
 .g-finals__pair > .g-finals__actions { justify-content: flex-end; }
 .g-finals__pair strong { font: 600 18px/1.4 var(--font-display); }
+/* In a draft each table holds two cards. Only the eligible draw gets grips. */
+.g-finals__hint { min-height: var(--size-touch); }
+.g-finals__hint > p { flex: 1 1 240px; }
+.g-finals__group { container-type: inline-size; }
+.g-finals__group + .g-finals__group { margin-top: var(--space-8); }
+.g-finals__group h3 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  margin-bottom: var(--space-10);
+}
+.g-finals__group h3::after { content: ""; height: 1px; background: var(--line-strong); flex: 1; }
+.g-finals__tables {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-12);
+}
+@container (min-width: 526px) {
+  .g-finals__tables { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container (min-width: 1060px) {
+  .g-finals__tables { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+.g-finals__table {
+  display: grid;
+  grid-template-rows: auto 1fr 1fr;
+  gap: var(--space-8);
+  padding: var(--space-10);
+  background: var(--surface-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-xl);
+}
+.g-finals__tablehead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-inline: var(--space-4);
+  min-height: 24px;
+  font: 600 15px/1.3 var(--font-body);
+}
+.g-finals__tablehead b {
+  padding: 2px var(--space-8);
+  color: var(--on-accent-tint);
+  background: var(--accent-tint);
+  border-radius: var(--radius-sm);
+  font: 600 12px/1.4 var(--font-body);
+}
+.g-finals__card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-width: 0;
+  min-height: var(--size-row);
+  padding: var(--space-8) 0 var(--space-8) var(--space-10);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--line-strong);
+  box-shadow: var(--shadow-thumb);
+  background: var(--surface);
+  color: var(--ink);
+  font: 400 15px/1.35 var(--font-body);
+  overflow-wrap: anywhere;
+}
+.g-finals__card:nth-child(2):last-child { grid-row: 2 / -1; }
+.g-finals__card > .g-finals__team > :first-child { flex: none; color: var(--muted); }
+.g-finals__card small { margin-top: 2px; }
+.g-finals__grip {
+  display: grid;
+  place-items: center;
+  align-self: stretch;
+  flex: 0 0 var(--size-touch);
+  min-height: var(--size-touch);
+  color: var(--muted);
+  touch-action: none;
+}
+.g-finals__grip::before {
+  content: "";
+  width: 14px;
+  height: 21px;
+  background: radial-gradient(circle, currentColor 1.6px, transparent 1.8px) 0 0 / 7px 7px;
+}
+button.g-finals__card {
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+button.g-finals__card img { pointer-events: none; }
+button.g-finals__card:disabled { cursor: wait; }
+.g-finals__card[data-can-drop],
+.g-finals__panel:not(:has([data-dragging])) [data-swap-target] {
+  border-color: var(--accent);
+  background: var(--accent-tint-soft);
+}
+.g-finals__card[data-swapped] { box-shadow: var(--shadow-thumb), inset 3px 0 var(--accent); }
+.g-finals__card[aria-pressed="true"],
+.g-finals__card[data-drop] {
+  background: var(--accent-tint);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent);
+}
+.g-finals__card[aria-pressed="true"] .g-finals__grip,
+.g-finals__card[data-drop] .g-finals__grip { color: var(--accent-text); }
+.g-finals__card[data-dragging] { opacity: .4; }
+.g-finals__table:focus-visible,
+.g-finals__card:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+@media (hover: hover) {
+  button.g-finals__card:enabled:hover { border-color: var(--accent); }
+  button.g-finals__card:enabled:hover .g-finals__grip { color: var(--accent-text); }
+}
+.g-finals.g-finals__ghost {
+  position: fixed;
+  inset: 0 auto auto 0;
+  z-index: 100;
+  pointer-events: none;
+  width: max-content;
+  max-width: min(260px, 90vw);
+  padding: var(--space-10) var(--space-14);
+  border-radius: var(--radius-md);
+  color: var(--header-ink);
+  background: var(--header);
+  box-shadow: var(--shadow-window);
+}
+.g-finals__ghost small { color: var(--header-muted); overflow: hidden; text-overflow: ellipsis; }
+.g-finals__ghost .g-finals__team > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .g-finals__scroll { min-width: 0; overflow-x: auto; }
 .g-finals table { border-collapse: collapse; width: 100%; }
 .g-finals :where(th, td) {

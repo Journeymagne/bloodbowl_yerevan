@@ -130,6 +130,56 @@ function rowMarkup(pair, entries, { userId, admin }, current) {
     + (open || action ? `<div class="g-finals__actions">${open}${action}</div>` : "") + "</li>";
 }
 
+function draftCard(entry, pair, group, visit, selected) {
+  const label = teamMarkup(entry);
+  if (!group || entry.withdrawnAt) return `<div class="g-finals__card">${label}</div>`;
+  const picked = visit.swapEntry === entry.id;
+  const target = selected && selected !== pair;
+  const swapped = visit.lastSwap?.ids.includes(entry.id);
+  const table = t("finals.swapTable", { table: pair.tableNumber });
+  const name = [table, entry.team.name, entry.user.login, !pair.awayEntryId && t("adminSeason.status.bye").toUpperCase()]
+    .filter(Boolean).join(" · ");
+  return `<button type="button" class="g-finals__card" data-swap-team="${escapeHtml(entry.id)}"`
+    + ` data-swap-group="${group}" data-swap-table="${escapeHtml(pair.tableNumber)}" aria-label="${escapeHtml(name)}"`
+    + ` aria-pressed="${picked}"${target ? " data-swap-target" : ""}${swapped ? " data-swapped" : ""}`
+    + `${visit.busy ? " disabled" : ""}>${label}<span class="g-finals__grip" aria-hidden="true"></span></button>`;
+}
+
+function draftTables(pairs, entries, visit, title, group) {
+  if (!pairs.length) return "";
+  const selected = group && pairs.find(pair => sideIds(pair).includes(visit.swapEntry));
+  const tables = pairs.map(pair => {
+    const cards = sideIds(pair).filter(Boolean).map(id => draftCard(entries.get(id), pair, group, visit, selected)).join("");
+    const table = t("finals.swapTable", { table: pair.tableNumber });
+    const tag = pair.slot || (!pair.awayEntryId && t("adminSeason.status.bye").toUpperCase());
+    return `<li class="g-finals__table" data-pair-row="${escapeHtml(pair.id)}" tabindex="-1">`
+      + `<div class="g-finals__tablehead">${escapeHtml(table)}${tag ? `<b>${escapeHtml(tag)}</b>` : ""}</div>${cards}</li>`;
+  }).join("");
+  return `<section class="g-finals__group"><h3>${escapeHtml(title)}</h3><ul class="g-finals__tables">${tables}</ul></section>`;
+}
+
+function draftHint(visit, entries) {
+  const { swapEntry, lastSwap, busy } = visit;
+  const hint = busy === "swap" ? t("finals.swapSaving")
+    : swapEntry ? t("finals.swapPicked", { team: entries.get(swapEntry).team.name })
+    : lastSwap ? t("finals.swapSaved", lastSwap)
+    : visit.swapUndone ? t("finals.swapUndone") : t("finals.swapHint");
+  const action = swapEntry ? renderButton({ kind: "outline", label: t("common.cancel"), data: { cancelSwap: "" }, disabled: !!busy })
+    : lastSwap ? renderButton({ kind: "outline", label: t("finals.swapUndo"), data: { undoSwap: "" }, disabled: !!busy }) : "";
+  return `<div class="g-finals__bar g-finals__hint"><p role="status">${escapeHtml(hint)}</p>${action}</div>`;
+}
+
+function draftMarkup(round, entries, visit) {
+  const sorted = [...round.pairings].sort((a, b) => a.tableNumber - b.tableNumber);
+  const upper = sorted.filter(pair => pair.slot);
+  const swiss = sorted.filter(pair => !pair.slot);
+  const quarters = round.roundNumber === 1 && upper.length > 1 && upper.every(pair => /^Q[1-4]$/.test(pair.slot));
+  const title = stages[round.roundNumber - 1]?.key;
+  return (quarters || swiss.length > 1 ? draftHint(visit, entries) : "")
+    + draftTables(upper, entries, visit, title && t(title), quarters && "Q")
+    + draftTables(swiss, entries, visit, t("finals.swissShort"), swiss.length > 1 && "swiss");
+}
+
 export function roundsMarkup(finals, visit) {
   const rounds = [...finals.rounds].sort((a, b) => b.roundNumber - a.roundNumber);
   const selected = rounds.find((r) => r.roundNumber === visit.round) ?? rounds[0];
@@ -141,12 +191,14 @@ export function roundsMarkup(finals, visit) {
   }).join("");
   const entries = members(finals);
   const editable = selected === rounds[0] && selected.status === "started" && finals.status === "running";
-  const list = [...selected.pairings].sort((a, b) => a.tableNumber - b.tableNumber)
-    .map((pair) => rowMarkup({ ...pair, roundStatus: selected.status }, entries, visit, editable)).join("");
+  const draft = selected === rounds[0] && selected.status === "draft" && visit.admin && finals.canSwap;
+  const list = draft ? draftMarkup(selected, entries, visit)
+    : `<ul class="g-finals__pairs">` + [...selected.pairings].sort((a, b) => a.tableNumber - b.tableNumber)
+      .map((pair) => rowMarkup({ ...pair, roundStatus: selected.status }, entries, visit, editable)).join("") + "</ul>";
   const rematches = selected.rematches ? `<p>${escapeHtml(t("finals.rematches", { count: selected.rematches }))}</p>` : "";
   return `<section class="g-finals__panel"><div class="g-finals__bar"><h2>${escapeHtml(t("finals.pairs"))}</h2>`
     + `<select data-round aria-label="${escapeHtml(t("finals.pairs"))}">${options}</select></div>${rematches}`
-    + `<ul class="g-finals__pairs">${list}</ul></section>`;
+    + `${list}</section>`;
 }
 
 export function coachMatchMarkup(finals, userId) {

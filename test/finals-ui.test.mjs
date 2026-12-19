@@ -145,9 +145,15 @@ test("Later drafts protect the semifinals and final while allowing Swiss changes
     const draft = { ...finals, canSwap: true, rounds: [{ roundNumber, status: "draft", pairings }] };
     const visit = { limit: 3, data: { lateCandidates: [entries[4]] } };
     safeMount(controlsMarkup(draft, visit));
-    const available = document.querySelector("[data-swap-entry]")?.textContent ?? "";
-    assert.match(available, /Team 9/);
-    assert.doesNotMatch(available, /coach1\b|coach8\b/);
+    assert.equal(document.querySelector("[data-swap-entry]"), null);
+    safeMount(roundsMarkup(draft, { ...visit, admin: true }));
+    const available = document.querySelectorAll("[data-swap-team]").map(card => card.dataset.swapTeam);
+    assert.deepEqual(available, ["e9", "e10", "e11"]);
+    assert.equal(document.querySelectorAll("[data-pair-row]").length, 3);
+    safeMount(roundsMarkup(draft, { admin: false }));
+    assert.equal(document.querySelector("[data-swap-team]"), null);
+    safeMount(roundsMarkup({ ...draft, canSwap: false }, { admin: true }));
+    assert.equal(document.querySelector("[data-swap-team]"), null);
     assert.equal(document.querySelector("[data-late]"), null);
     safeMount(controlsMarkup({ ...draft, canSwap: false }, visit));
     assert.equal(document.querySelector('[data-finals-action="swap"]'), null);

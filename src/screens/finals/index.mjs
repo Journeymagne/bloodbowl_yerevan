@@ -13,6 +13,7 @@ import { confirmAction, patchWithModal, wireSheets } from "../../ui/sheet.mjs";
 import { adminHeadMarkup, adminRefusalMarkup, isAdminViewer } from "../admin/frame.mjs";
 import { attendanceMarkup, auditMarkup, controlsMarkup, selectedEntries, teamName } from "./admin.mjs";
 import { bracketMarkup, coachMatchMarkup, podiumMarkup, roundsMarkup, standingsMarkup } from "./board.mjs";
+import { wireDraftCards } from "./swap.mjs";
 import { actionReason, decisionMarkup, forceConfirmation, resultBody, resultDraft, resultMarkup } from "./score.mjs";
 
 const url = (id, admin) => (admin ? "#/administration/finals" : "#/finals") + (id ? `/${encodeURIComponent(id)}` : "");
@@ -81,7 +82,7 @@ function accept(visit, data) {
     data = { ...data, finals: finals.status === "draft" ? null : { ...finals, rounds: finals.rounds.filter((r) => r.status !== "draft") } };
   }
   Object.assign(visit, { data, limit: data.finals?.swissRounds ?? 3, round: null, stage: "", sheet: null,
-    withdraw: "", bronze: "", swapEntry: "", swapOther: "", late: "", restore: "", selected: new Set() });
+    withdraw: "", bronze: "", swapEntry: "", lastSwap: null, swapUndone: false, late: "", restore: "", selected: new Set() });
 }
 
 async function read(visit, warning = "") {
@@ -99,7 +100,7 @@ async function read(visit, warning = "") {
   draw(visit);
 }
 
-function requestFor(visit, action) {
+function requestFor(visit, action, swap) {
   const { candidates, finals } = visit.data;
   const swissRounds = visit.limit;
   if (action === "create") {
@@ -116,7 +117,7 @@ function requestFor(visit, action) {
     if (!result) return null;
     Object.assign(body, result);
   }
-  if (action === "swap") Object.assign(body, { entryId: visit.swapEntry, otherEntryId: visit.swapOther });
+  if (action === "swap") Object.assign(body, { entryId: swap.ids[0], otherEntryId: swap.ids[1] });
   if (["withdraw", "late", "restore"].includes(action)) body.entryId = visit[action];
   if (action === "finish" && visit.bronze) body.bronzeEntryId = visit.bronze;
   if (action === "limit") body.swissRounds = swissRounds;
@@ -132,16 +133,15 @@ function confirmMessage(visit, action) {
   if (action === "force") return forceConfirmation(visit.sheet, finals.entries);
   if (action === "discard") return t("finals.discardConfirm", { round: finals.currentRound + 1 });
   const name = (id) => teamName(finals.entries.find(entry => entry.id === id));
-  if (action === "swap") return t("finals.swapConfirm", { team: name(visit.swapEntry), otherTeam: name(visit.swapOther) });
   if (action === "late") return t("finals.lateConfirm", { team: teamName(visit.data.lateCandidates.find(entry => entry.id === visit.late)) });
   if (action === "restore" || action === "withdraw") return t(`finals.${action}Confirm`, { team: name(visit[action]) });
   return "";
 }
 
-async function send(visit, button) {
-  if (visit.busy || button.hasAttribute("disabled") || !isAdminViewer()) return;
-  const action = button.dataset.finalsAction;
-  const request = requestFor(visit, action);
+async function send(visit, button, swap = null) {
+  if (!visit.here || visit.busy || button.hasAttribute("disabled") || !isAdminViewer()) return;
+  const action = swap ? "swap" : button.dataset.finalsAction;
+  const request = requestFor(visit, action, swap);
   if (!request) return;
   const message = confirmMessage(visit, action);
   const destructive = ["withdraw", "discard", "rollback", "reopen", "force"].includes(action);
@@ -165,10 +165,17 @@ async function send(visit, button) {
       return;
     }
     accept(visit, outcome.answer);
+    if (swap && outcome.answer.finals?.revision === request.body.revision + 1) {
+      if (swap.undo) visit.swapUndone = true;
+      else visit.lastSwap = swap;
+    }
   } else visit.error = outcome.refusal;
   draw(visit);
   if (visit.error) (view.querySelector('dialog [role="alert"]') ?? view.querySelector('[role="alert"]'))?.scrollIntoView?.({ block: "nearest" });
-  else if (focusLost(document.activeElement)) {
+  else if (swap) {
+    const moved = [...view.querySelectorAll("[data-swap-team]")].find(card => card.dataset.swapTeam === swap.ids[0]);
+    moved?.focus({ preventScroll: true });
+  } else if (focusLost(document.activeElement)) {
     const home = request.body.pairingId ? [...view.querySelectorAll("[data-edit-score]")].find((node) => node.dataset.editScore === request.body.pairingId) : null;
     (home ?? view.querySelector("h1"))?.focus();
   }
@@ -227,8 +234,8 @@ function adminEvents(visit, events) {
     selected: new Set(button.dataset.checkAll === "yes" ? visit.data.candidates.map((entry) => entry.id) : []),
   }));
   events.on("input", "[data-round-limit]", (_, input) => update(visit, { limit: input.value ? Number(input.value) : "" }));
-  events.on("change", "[data-swap-entry]", (_, input) => update(visit, { swapEntry: input.value, swapOther: "" }));
-  events.on("change", "[data-swap-other]", (_, input) => update(visit, { swapOther: input.value }));
+  wireDraftCards(view, events, visit, id => update(visit, { swapEntry: id }),
+    (button, swap) => void send(visit, button, swap));
   for (const field of ["withdraw", "bronze", "late", "restore"]) {
     events.on("change", `[data-${field}]`, (_, input) => update(visit, { [field]: input.value }));
   }
@@ -240,7 +247,7 @@ function boardEvents(visit, events) {
     const id = button.dataset.showPair;
     const round = visit.data.finals.rounds.find((item) => item.pairings.some((p) => p.id === id));
     if (!round || visit.busy) return;
-    update(visit, { round: round.roundNumber });
+    update(visit, { round: round.roundNumber, swapEntry: "" });
     const row = [...view.querySelectorAll("[data-pair-row]")].find((item) => item.dataset.pairRow === id);
     row?.focus({ preventScroll: true });
     row?.scrollIntoView?.({ block: "center" });
@@ -267,7 +274,7 @@ export async function renderFinals(id = "", admin = false) {
   if (admin && !isAdminViewer()) return;
   events.on("click", "[data-finals-reload]", () => void read(visit));
   events.on("change", "[data-archive]", (_, input) => { location.hash = url(input.value, admin); });
-  events.on("change", "[data-round]", (_, input) => update(visit, { round: Number(input.value) }));
+  events.on("change", "[data-round]", (_, input) => update(visit, { round: Number(input.value), swapEntry: "" }));
   boardEvents(visit, events);
   if (admin) adminEvents(visit, events);
   await read(visit);
