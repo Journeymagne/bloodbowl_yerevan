@@ -5,12 +5,14 @@ import { createMatchSnapshots } from "../../src/domain/match/snapshot.mjs";
 import { SIDES } from "../../src/domain/match/rules.mjs";
 import { loadPreparationFixture, loadPreparationSources, loadPreparationState, savePreparationState, checkPreparationWrite } from "./preparation-store.mjs";
 import { applyPreMatchTreasury } from "./finance-store.mjs";
+import { checkpointKickoff } from "../finals/roster-undo.mjs";
 
 async function startPreparedMatch(client, fixture, state, data, actorId) {
   const snapshots = createMatchSnapshots(state, data);
   for (const side of SIDES) {
     const snapshot = snapshots[side], team = state[side].team;
     await applyPreMatchTreasury(client, fixture.id, side, snapshot, actorId);
+    if (fixture.match_kind === "finals") await checkpointKickoff(client, fixture.id, team);
     await client.query(`INSERT INTO match_roster_snapshots (pairing_id,side,saved_team_id,snapshot) VALUES ($1,$2,$3,$4)`,
       [fixture.id, side, team.id, JSON.stringify(snapshot)]);
   }

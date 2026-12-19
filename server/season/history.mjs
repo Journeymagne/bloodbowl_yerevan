@@ -17,6 +17,7 @@ export async function assertNoPairingHistory(pairing, client) {
        OR EXISTS (SELECT 1 FROM match_treasury_spends WHERE pairing_id = $1)
        OR EXISTS (SELECT 1 FROM match_post_games WHERE pairing_id = $1)
        OR EXISTS (SELECT 1 FROM match_post_applications WHERE pairing_id = $1)
+       OR EXISTS (SELECT 1 FROM finals_roster_checkpoints WHERE pairing_id = $1)
        OR EXISTS (SELECT 1 FROM match_events WHERE pairing_id = $1) AS recorded`, [pairing.id],
   );
   if (rows[0].recorded) throw httpError(409, "MATCH_HISTORY_PROTECTED");

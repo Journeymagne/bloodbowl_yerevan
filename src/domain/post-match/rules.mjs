@@ -21,7 +21,18 @@ export function postDie(value, maximum) {
   return number;
 }
 
+export function needsShootout(state) {
+  const score = state.result;
+  return state.kind === 'finals' && score?.mode === 'played' && score.home.touchdowns === score.away.touchdowns;
+}
+
+/** Player records always match the field score in result. Only team totals include the shootout TD. */
+export function teamTouchdowns(state, name) {
+  return state.result[name].touchdowns + (state.shootout?.winner === name ? 1 : 0);
+}
+
 export function resultAgreed(state) {
+  if (needsShootout(state) && !state.shootout?.winner) return false;
   // The score is shared; saving it once opens each coach's own checklist.
   // Keep accepted as authorship metadata for drafts created by earlier versions.
   return Boolean(state.result && (state.result.official || state.result.accepted?.home || state.result.accepted?.away));
@@ -30,7 +41,7 @@ export function resultAgreed(state) {
 export function postOutcome(state, name) {
   if (!state.result) return 'draw';
   if (state.result.winner) return state.result.winner === name ? 'win' : 'loss';
-  const ours = state.result[name].touchdowns, theirs = state.result[name === 'home' ? 'away' : 'home'].touchdowns;
+  const ours = teamTouchdowns(state, name), theirs = teamTouchdowns(state, name === 'home' ? 'away' : 'home');
   return ours === theirs ? 'draw' : ours > theirs ? 'win' : 'loss';
 }
 

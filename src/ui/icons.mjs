@@ -7,6 +7,7 @@
 import { escapeHtml } from "../core/dom.mjs";
 
 const SHAPES = {
+  trophy: '<path d="M7 3h10v6a5 5 0 0 1-10 0zM7 5H3v1a6 6 0 0 0 5 6m9-7h4v1a6 6 0 0 1-5 6m-4 2v5m-4 2h8"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   minus: '<path d="M5 12h14"/>',
   close: '<path d="M6 6l12 12M18 6L6 18"/>',

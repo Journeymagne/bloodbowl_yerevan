@@ -22,11 +22,12 @@ import { matchReference } from '../domain/match-reference.mjs';
 import { loadPreparationFixture, loadPreparationSources } from './preparation-store.mjs';
 import { createPostMatch, createPostSide, applyPostAction, validatePostSide, upgradePostMatch } from '../../src/domain/post-match/state.mjs';
 import { followEvents, followGettingEven } from '../../src/domain/post-match/events.mjs';
-import { PLAYERS_STAGE, resultAgreed } from '../../src/domain/post-match/rules.mjs';
+import { PLAYERS_STAGE, resultAgreed, teamTouchdowns } from '../../src/domain/post-match/rules.mjs';
 import { fallenPlayers, postAdvancer, postPlayers } from '../../src/domain/post-match/roster.mjs';
 import { postPoints } from '../../src/domain/post-match/score.mjs';
 import { SIDES, otherSide } from '../../src/domain/match/rules.mjs';
 import { applyPostMatchRoster } from './finance-store.mjs';
+import { settleFinalsEdits } from '../finals/roster-undo.mjs';
 import { loadMatchEvents, recordSideStatistics, settleMatchEvents, settleOutsideEdits } from './match-events-store.mjs';
 
 
@@ -48,6 +49,7 @@ export async function gamesPlayedBefore(db, teamIds, pairingId) {
     CROSS JOIN LATERAL (VALUES('home',p.home_team_id),('away',p.away_team_id)) sides(side,team_id)
     LEFT JOIN match_roster_snapshots ms ON ms.pairing_id=p.id AND ms.side=sides.side
     WHERE COALESCE(ms.saved_team_id,sides.team_id)=ANY($1::uuid[]) AND p.result_status='confirmed' AND p.id<>$2
+      AND p.home_team_id IS NOT NULL AND p.away_team_id IS NOT NULL
       AND p.result_type<>'technical' GROUP BY COALESCE(ms.saved_team_id,sides.team_id)`,
   [teamIds, pairingId])).rows;
   return Object.fromEntries(teamIds.map(teamId => [teamId, rows.find(row => row.saved_team_id === teamId)?.games || 0]));
@@ -78,7 +80,23 @@ async function loadPost(client, fixture, sources, data) {
   const snapshots = Object.fromEntries((await client.query('SELECT side,snapshot FROM match_roster_snapshots WHERE pairing_id=$1', [fixture.id])).rows.map(row => [row.side, row.snapshot]));
   if (!SIDES.every(name => snapshots[name])) throw httpError(409, 'POST_NOT_STARTED');
   const row = (await client.query('SELECT state FROM match_post_games WHERE pairing_id=$1 FOR UPDATE', [fixture.id])).rows[0];
-  return { state: upgradePostMatch(row?.state || createPostMatch(fixture.id, sources, snapshots, data, officialResult(fixture))),
+  const kind = fixture.match_kind;
+  // A league score confirmed outside the checklist can still have snapshots. Serialize
+  // opening its first post-match with qualification or a new draft could trap both teams.
+  if (kind === 'league' && !row) {
+    await client.query('SELECT id FROM seasons WHERE id=$1 FOR KEY SHARE', [fixture.season_id]);
+    if ((await client.query('SELECT 1 FROM finals WHERE season_id=$1', [fixture.season_id])).rowCount) {
+      throw httpError(409, 'FINALS_SEASON_LOCKED');
+    }
+  }
+  // Finals may already have advanced the bracket. Keep completed checklists readable and finishes idempotent.
+  if (kind === 'finals' && row?.state.status !== 'completed') {
+    if (fixture.result_status === 'confirmed') throw httpError(409, 'RESULT_ALREADY_CONFIRMED');
+    if (fixture.finals_status !== 'running' || fixture.round_status !== 'started' || fixture.round_number !== fixture.current_round) {
+      throw httpError(409, 'ROUND_CLOSED_FOR_PLAYERS');
+    }
+  }
+  return { state: row ? upgradePostMatch(row.state, kind) : createPostMatch(fixture.id, sources, snapshots, data, officialResult(fixture), kind),
     savedRevision: row?.state.revision ?? null };
 }
 
@@ -117,7 +135,7 @@ async function finishPost(client, fixture, state, sources, data, actorId) {
     // roster held them, their advancements naming their rolls: those stay used, as a death marked by hand leaves
     // them, so a death undone gives the player back with his rolls taken, not waiting for him again.
     const kept = { ...projection.roster, players: [...projection.roster.players, ...fallenPlayers(state[name])] };
-    await settleRosterRolls(client, { teamId: state[name].team.id, race: raceOf(data, state[name]), before: state[name].baseRoster, after: kept });
+    const rolls = await settleRosterRolls(client, { teamId: state[name].team.id, race: raceOf(data, state[name]), before: state[name].baseRoster, after: kept });
     await applyPostMatchRoster(client, fixture.id, name, state[name], projection, actorId);
     // The difference once more, for a post-match begun before 3.0: it has no events, and its statistics
     // become rows here. A side begun in 3.0 holds what its events read, or wrote its difference on the
@@ -127,16 +145,17 @@ async function finishPost(client, fixture, state, sources, data, actorId) {
     // own record (after_roster).
     await recordSideStatistics(client, fixture.id, state[name], sources[name].events, actorId);
     await settleMatchEvents(client, { teamId: state[name].team.id, pairingId: fixture.id });
-    await settleOutsideEdits(client, state[name].team.id);
+    if (fixture.match_kind === 'finals') await settleFinalsEdits(client, fixture.id, state[name].team.id, rolls, sources[name].team);
+    else await settleOutsideEdits(client, state[name].team.id);
     state[name].settlement = projection;
   }
   // The points are the post-match's (`postPoints`); a technical result writes its reason with them (stage 12), the
   // other kind for one a post-match begun before 12 holds without it, as its points read it.
   const result = state.result, points = name => postPoints(state, name, fixture.match_kind).total, technical = result.mode === 'technical';
   await client.query(`UPDATE season_pairings SET home_touchdowns=$2,away_touchdowns=$3,home_casualties=$4,away_casualties=$5,
-    home_points=$6,away_points=$7,result_type=$8,technical_reason=$9,result_status='confirmed',confirmed_at=now(),updated_at=now() WHERE id=$1`,
-  [fixture.id, result.home.touchdowns, result.away.touchdowns, result.home.casualties, result.away.casualties,
-    points('home'), points('away'), technical ? 'technical' : 'played', technical ? result.reason ?? 'other' : null]);
+    home_points=$6,away_points=$7,result_type=$8,technical_reason=$9,shootout=$10,result_status='confirmed',confirmed_at=now(),updated_at=now() WHERE id=$1`,
+  [fixture.id, teamTouchdowns(state, 'home'), teamTouchdowns(state, 'away'), result.home.casualties, result.away.casualties,
+    points('home'), points('away'), technical ? 'technical' : 'played', technical ? result.reason ?? 'other' : null, state.shootout ?? null]);
   state.status = 'completed'; state.completedAt = new Date().toISOString(); state.revision++;
   return state;
 }
@@ -162,6 +181,13 @@ async function lockPost(client, pairingId, user, data) {
   return { fixture, sources, events, state, savedRevision: loaded.savedRevision, viewerSide: fixture.home_user_id === user.id ? 'home' : 'away' };
 }
 
+// Keep a first throw private until both coaches commit, including when the other coach enters a tabletop roll.
+function visiblePost(state, fixture, user) {
+  const series = state.shootout;
+  const hidden = SIDES.find(name => series?.pending?.[name] && fixture[name + '_user_id'] !== user.id);
+  return hidden ? { ...state, shootout: { ...series, pending: { [hidden]: true } } } : state;
+}
+
 export async function accessPostMatch(pairingId, user, body = null, finish = false) {
   const data = await matchReference(), client = await pool.connect();
   try {
@@ -170,7 +196,8 @@ export async function accessPostMatch(pairingId, user, body = null, finish = fal
     let state = opened.state;
     if (body && !(finish && state.status === 'completed')) {
       const name = body.side || viewerSide;
-      if (!SIDES.includes(name) || (!user.is_admin && fixture[name + '_user_id'] !== user.id)) throw httpError(403, 'FIXTURE_NOT_YOURS');
+      const coachOnly = !user.is_admin || body.action?.type === 'shootout';
+      if (!SIDES.includes(name) || (coachOnly && fixture[name + '_user_id'] !== user.id)) throw httpError(403, 'FIXTURE_NOT_YOURS');
       if (Number(body.revision) !== state.revision) throw httpError(409, 'POST_REVISION');
       if (state.status === 'completed') throw httpError(409, 'POST_CLOSED');
       if (body.action?.type === 'reset-side') state = resetSide(state, name, sources, data);
@@ -181,7 +208,7 @@ export async function accessPostMatch(pairingId, user, body = null, finish = fal
           // The domain's refusals first (the step, a confirmed side, the player, a roll this side names already), then
           // the roll's row, held against the post-match as it stood before this advancement.
           const before = state;
-          state = applyPostAction(state, name, body.action, data);
+          state = applyPostAction(state, name, body.action, data, serverDie);
           if (body.action?.type === 'advance' && body.action.roll?.via === 'site') await checkPostRoll(client, rollCheck(before, name, body.action, data));
           if (body.action?.type === 'statistics') events[name] = await recordSideStatistics(client, fixture.id, state[name], events[name], user.id);
         }
@@ -190,7 +217,7 @@ export async function accessPostMatch(pairingId, user, body = null, finish = fal
     }
     // Unchanged polls and repeated finishes need no JSONB rewrite; upgrades and followed events do.
     if (state.revision !== opened.savedRevision) await savePost(client, fixture, state);
-    const response = { postMatch: state, viewerSide, isAdmin: Boolean(user.is_admin),
+    const response = { postMatch: visiblePost(state, fixture, user), viewerSide, isAdmin: Boolean(user.is_admin),
       rosterChanged: Object.fromEntries(SIDES.map(name => [name, state.status !== 'completed' && sources[name].team.revision !== state[name].baseRevision])),
       fixture: { id: fixture.id, kind: fixture.match_kind, seasonName: fixture.season_name, roundNumber: fixture.round_number } };
     await client.query('COMMIT'); return response;

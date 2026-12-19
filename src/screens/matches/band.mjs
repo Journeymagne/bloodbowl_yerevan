@@ -35,7 +35,7 @@ import { beforeFigures, closeBeforeSheet, openBeforeSheet } from "./before.mjs";
 /**
  * @typedef {{key: string, gameId: string|null, label: string, title: string, venue: string, round: number|null,
  *   opponent: {name: string, userId: string, teamId: string, race: string}|null, score: string, cas: string, mvps: string[],
- *   result: "w"|"d"|"l"|"t"|null, outcome: "w"|"d"|"l"|null, points: number|null, friendly: boolean, current: boolean}} BandItem
+ *   result: "w"|"d"|"l"|"t"|null, outcome: "w"|"d"|"l"|null, points: number|null, friendly: boolean, kind?: string, current: boolean}} BandItem
  * `venue` is the team's side (`home`/`away`), `race` the opponent's race by its slug, `result` the square's colour (a
  * friendly's «t»), `outcome` how it ended for the team, `points` the team's in the table (null for a friendly, and for a
  * pair the server scored none).
@@ -44,12 +44,17 @@ import { beforeFigures, closeBeforeSheet, openBeforeSheet } from "./before.mjs";
 /** The opponent as an item keeps him: what the board's side and the square's name need. */
 const opponentRef = (rival) => ({ name: rival.team?.name ?? "", userId: rival.user?.id ?? "", teamId: rival.team?.id ?? "", race: rival.team?.baseTeamSlug ?? "", ...teamLogoProps(rival.team) });
 
+export function matchRoundLabel(game) {
+  const round = t("matches.before.round", { round: game.roundNumber });
+  return game.kind === "finals" ? `Finals · ${round}` : round;
+}
+
 /** «Round 7» or «Friendly», and the square's label: the round, or the friendly's letter. */
 function titled(game) {
   const friendly = game.kind === "friendly";
-  return { friendly, round: friendly ? null : game.roundNumber,
+  return { friendly, kind: game.kind, round: friendly ? null : game.roundNumber,
     label: friendly ? t("ui.result.t") : String(game.roundNumber),
-    title: friendly ? t("matches.before.friendly") : t("matches.before.round", { round: game.roundNumber }) };
+    title: friendly ? t("matches.before.friendly") : matchRoundLabel(game) };
 }
 
 /** When a game was settled, as a number; a stamp that cannot be read is the oldest. */
@@ -193,7 +198,7 @@ function pastBoard(item, seasonData) {
   const { opponent: ref } = item;
   const rival = { user: { id: ref.userId }, team: { id: ref.teamId, name: ref.name, baseTeamSlug: ref.race, ...teamLogoProps(ref) } };
   const chips = [t("matches.band.cas", { cas: item.cas }), ...(item.mvps.length ? [t("matches.band.mvp", { names: item.mvps.join(", ") })] : [])];
-  return { overline: subLine({ kind: item.friendly ? "friendly" : "league", roundNumber: item.round }, item.venue), opponent: opponentOf(rival, seasonData, false),
+  return { overline: subLine({ kind: item.kind, roundNumber: item.round }, item.venue), opponent: opponentOf(rival, seasonData, false),
     pendingText: "", score: item.score, status: "none", outcome: outcomeOf(item), scoreResult: item.outcome === "w" || item.outcome === "l" ? item.outcome : "",
     chips, bubbles: {}, toCurrent: true, links: [], sentLine: "" };
 }

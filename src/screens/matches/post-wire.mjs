@@ -41,6 +41,7 @@ import { postAdvanceHandlers, postAdvancePlayer } from "./post-advance.mjs";
 import { SAFE_STEP } from "./post-money.mjs";
 import { playersSendable } from "./post-players.mjs";
 import { resultAction } from "./post-steps.mjs";
+import { armFooter } from "./visit-common.mjs";
 
 /** The most a stepper of the score counts to (`postCount`), and the most the safe takes from one match. */
 const MOST = 99;
@@ -68,6 +69,7 @@ const ask = (message, reset = "") => confirmAction(reset ? { message, confirmLab
 /** The write a frame's button makes: the step's own, from its draft where it keeps one. */
 function actionOf(screen, model, type) {
   if (type === "result") return resultAction(model, screen.draftOf("result", model));
+  if (type === "shootout") return { type, via: "site", attempt: model.post.shootout.rolls.length + 1 };
   if (type === "fans") {
     const { roll, technicalRoll, painted, stalling } = screen.draftOf("fans", model);
     return { type, roll, technicalRoll, painted, stalling };
@@ -118,10 +120,19 @@ function wireFrame(visit, screen, events) {
     // A footer's button not armed yet: the rest of a double click on what it was a moment ago.
     if (button.classList.contains("g-prep__cta") && Date.now() < visit.footerAfter) return;
     const action = button.getAttribute("data-prep-action");
+    if (action === "shootout") armFooter(visit);
     const next = { "lock-players": "roster", "lock-roster": "finance" }[action];
     void act(visit, screen, action).then(answered => {
       if (answered && visit.here && next) location.hash = postMatchUrl(visit.gameId, next);
+      if (answered && visit.here && action === "result" && screen.model().post.shootout) location.hash = postMatchUrl(visit.gameId, "shootout");
     });
+  });
+  events.on("click", "[data-shootout-face]", async (event, button) => {
+    const model = screen.model();
+    if (visit.ui.busy || model.readonly || model.step !== "shootout") return;
+    const roll = Number(button.getAttribute("data-shootout-face"));
+    const attempt = model.post.shootout.rolls.length + 1;
+    if (await ask(t("shootout.confirm", { roll }))) await screen.send({ type: "shootout", via: "table", attempt, roll });
   });
 }
 

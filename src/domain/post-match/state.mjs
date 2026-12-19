@@ -3,7 +3,8 @@ import { ensureDraftPlayers } from '../roster/players.mjs';
 import { SIDES, otherSide, CONFIRM_ACTION } from '../match/rules.mjs';
 import { choiceRoll } from '../roster/progression.mjs';
 import { TECHNICAL_REASONS } from '../league-rules.mjs';
-import { POST_STEPS, INJURIES, RESULT_MODES, postCount, postError, resultAgreed, mvpCount, survivingCaptain } from './rules.mjs';
+import { POST_STEPS, INJURIES, RESULT_MODES, postCount, postError, resultAgreed, mvpCount, survivingCaptain, needsShootout } from './rules.mjs';
+import { scoreShootout, throwShootout } from './shootout.mjs';
 import { normalizeMatchStats, validateStatistics } from './statistics.mjs';
 import { statisticsFromEvents, sameValues } from './events.mjs';
 import { validateFans, refreshPostFinance } from './finance.mjs';
@@ -22,18 +23,34 @@ export function createPostSide(source, snapshot, data) {
     painted: false, stalling: false, deposit: 0, mistake: {}, captain: '', confirmed: false };
 }
 
-export function createPostMatch(gameId, sources, snapshots, data, official = null) {
+export function createPostMatch(gameId, sources, snapshots, data, official = null, kind = 'league') {
   const state = { gameId, version: 1, revision: 1, status: 'draft', result: official,
     ...Object.fromEntries(SIDES.map(name => [name, createPostSide(sources[name], snapshots[name], data)])) };
-  if (official) SIDES.forEach(name => { state[name].stage = 1; });
+  if (kind === 'finals') state.kind = kind;
+  if (official) {
+    const { shootout, ...result } = official;
+    state.result = result;
+    if (needsShootout(state)) state.shootout = scoreShootout(shootout?.rolls ?? []);
+    if (resultAgreed(state)) SIDES.forEach(name => { state[name].stage = 1; });
+  }
   return state;
 }
 
-/** Resume an existing score that used to wait for the other coach's approval. */
-export function upgradePostMatch(current) {
-  if (current.status === 'completed' || !resultAgreed(current) || SIDES.every(name => current[name].stage > 0)) return current;
+/** A Finals tie pauses at stage zero until the shootout is decided. Persisted stages never move. */
+export function upgradePostMatch(current, kind = current.kind) {
+  if (current.status === 'completed') return current;
+  const tied = needsShootout({ kind, result: current.result });
+  const pending = tied && !current.shootout?.winner;
+  const resume = resultAgreed(current) && SIDES.some(name => current[name].stage === 0);
+  const reset = pending && (!current.shootout || SIDES.some(name => current[name].stage || current[name].confirmed));
+  if (!reset && !resume && !(kind === 'finals' && current.kind !== kind)) return current;
   const next = structuredClone(current);
-  SIDES.forEach(name => { next[name].stage = Math.max(1, next[name].stage); });
+  if (kind === 'finals') next.kind = kind;
+  if (reset) {
+    next.shootout ??= scoreShootout([]);
+    next.status = 'draft';
+    SIDES.forEach(name => { next[name].stage = 0; next[name].confirmed = false; });
+  } else if (resume) SIDES.forEach(name => { next[name].stage = Math.max(1, next[name].stage); });
   next.revision++;
   return next;
 }
@@ -47,7 +64,7 @@ function sentReason(action) {
 }
 
 function setResult(state, name, action, data) {
-  if (state.result?.official) throw postError('POST_RESULT_LOCKED');
+  if (state.result?.official || state.shootout?.pending || state.shootout?.rolls.length) throw postError('POST_RESULT_LOCKED');
   const mode = action.mode || 'played';
   if (!RESULT_MODES.includes(mode)) throw postError('POST_VALUE');
   const result = { mode, winner: mode === 'played' ? '' : action.winner, ...(mode === 'technical' ? sentReason(action) : {}),
@@ -63,7 +80,9 @@ function setResult(state, name, action, data) {
     state[key] = createPostSide({ user: side.user, team: { ...side.team, roster: side.baseRoster, revision: side.baseRevision }, gamesPlayed: side.gamesPlayed }, side.snapshot, data);
   }
   result.accepted[name] = true; state.result = result;
-  SIDES.forEach(key => { state[key].stage = 1; });
+  if (needsShootout(state)) state.shootout = scoreShootout([]);
+  else delete state.shootout;
+  SIDES.forEach(key => { state[key].stage = state.shootout ? 0 : 1; });
 }
 
 function saveStatistics(state, name, action) {
@@ -132,9 +151,11 @@ function addAdvancement(side, action) {
   side.advancements[id].push({ type: action.advancementType, grant: action.grant, ...(roll === undefined ? {} : { roll }), ...Object.fromEntries(carried) });
 }
 
-function performAction(state, name, action, data) {
+function performAction(state, name, action, data, rng) {
   const side = state[name], type = action.type;
   if (type === 'result') { setResult(state, name, action, data); return; }
+  if (type === 'shootout') return throwShootout(state, name, action, rng);
+  if (needsShootout(state) && !state.shootout?.winner) throw postError('POST_ACTION');
   if (type === 'agree-result') {
     if (!state.result) throw postError('POST_RESULT');
     state.result.accepted[name] = true;
@@ -178,11 +199,11 @@ export function validatePostSide(state, name, data) {
   return projectPostRoster(state, name, data, true);
 }
 
-export function applyPostAction(current, name, action, data) {
+export function applyPostAction(current, name, action, data, rng) {
   if (!SIDES.includes(name) || !action || current.status === 'completed') throw postError('POST_CLOSED');
   const state = structuredClone(upgradePostMatch(current));
   if (state[name].confirmed && action.type !== 'reopen') throw postError('POST_CLOSED');
-  performAction(state, name, action, data);
+  performAction(state, name, action, data, rng);
   refreshPostFinance(current, state);
   projectPostRoster(state, name, data);
   state.status = SIDES.every(key => state[key].confirmed) ? 'ready' : 'draft';

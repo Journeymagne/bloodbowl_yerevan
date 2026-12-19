@@ -37,6 +37,19 @@ async function leagueMatch(client) {
     away_casualties, result_type, result_status, created_at) VALUES ($1, $2, 1, $3, $4, 1, 3, 0, 2, 'played', 'confirmed', now() - interval '2 days')`, [id(44), id(52), id(53), id(54)]);
 }
 
+test("Finals appear in career history but not in the regular league season filter", db, () => withApiDatabase(async ({client}) => {
+  await startedFriendly(client);
+  await leagueMatch(client);
+  await client.query("INSERT INTO finals(id,season_id,name,swiss_rounds) VALUES ($1,$2,'Finals',3)", [id(61), SEASON]);
+  await client.query("INSERT INTO finals_rounds(id,finals_id,round_number,status) VALUES ($1,$2,1,'started')", [id(62), id(61)]);
+  await client.query(`INSERT INTO season_pairings(match_kind,finals_round_id,table_number,home_entry_id,away_entry_id,
+    home_touchdowns,away_touchdowns,home_casualties,away_casualties,result_status)
+    VALUES ('finals',$1,1,$2,$3,2,1,0,0,'confirmed')`, [id(62),id(53),id(54)]);
+  const home = await sessionFor(client, coaches.home.id);
+  assert.ok((await history(home)).body.history.matches.some(row => row.kind === "finals"));
+  assert.deepEqual((await history(home, `?season=${SEASON}`)).body.history.matches.map(row => row.kind), ["league"]);
+}));
+
 test("the career by match: the finished match as applied, the live one from its taps with rookie protection, edits outside a match apart", db, () => withApiDatabase(async ({ client }) => {
   await startedFriendly(client);
   await finishedEarlier(client);

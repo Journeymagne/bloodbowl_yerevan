@@ -4,12 +4,15 @@ import { createPreparation, resetChangedRosters, upgradePreparation } from "../.
 import { matchError, SIDES } from "../../src/domain/match/rules.mjs";
 
 export async function loadPreparationFixture(client, pairingId, user) {
-  const result = await client.query(`SELECT c.*, c.season_current_round AS current_round,
+  // After waiting on an admin result, only the locked alias has the committed score.
+  const result = await client.query(`SELECT c.*, p.*, c.season_current_round AS current_round,
     c.home_user_login AS home_login,c.away_user_login AS away_login
     FROM match_pairing_context c JOIN season_pairings p ON p.id=c.id
     WHERE p.id=$1 FOR UPDATE OF p`, [pairingId]);
   const fixture = result.rows[0];
-  if (!fixture) throw httpError(404, "GAME_NOT_FOUND");
+  if (fixture?.match_kind === "finals" && fixture.round_status === "draft") throw httpError(409, "ROUND_CLOSED_FOR_PLAYERS");
+  if (!fixture || fixture.preparation_status === "voided") throw httpError(404, "GAME_NOT_FOUND");
+  if (fixture.preparation_status === "adjudicated") throw httpError(409, "RESULT_ALREADY_CONFIRMED");
   if (!user.is_admin && ![fixture.home_user_id, fixture.away_user_id].includes(user.id)) throw httpError(403, "FIXTURE_NOT_YOURS");
   if (!fixture.home_team_id || !fixture.away_team_id) throw httpError(409, "BYE_NEEDS_NO_CONFIRMATION");
   return fixture;

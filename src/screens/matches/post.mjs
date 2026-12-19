@@ -68,7 +68,7 @@ import { PLAYERS_SHEET, changePlayers, playerSheetMarkup, playersDraft, playersS
 import { postAdvanceMarkup } from "./post-advance.mjs";
 import { completedMarkup, reviewStep } from "./post-review.mjs";
 import { HIRE_SHEET, SELL_SHEET, hireSheetMarkup, rosterStep, sellSheetMarkup } from "./post-roster.mjs";
-import { fansDraft, fansStep, opponentLeadMarkup, resultAction, resultDraft, resultStep } from "./post-steps.mjs";
+import { fansDraft, fansStep, opponentLeadMarkup, resultAction, resultDraft, resultStep, shootoutStep } from "./post-steps.mjs";
 import { wirePost } from "./post-wire.mjs";
 import { armFooter, focusGone, startPoll, takeFooter } from "./visit-common.mjs";
 
@@ -139,6 +139,7 @@ function keepDraft(visit, key, next) {
 function stepOf(visit, model, phone) {
   const step = {
     result: () => resultStep(model, { ...draftOf(visit, "result", model), unlocked: visit.ui.unlocked }),
+    shootout: () => shootoutStep(model),
     fans: () => fansStep(model, draftOf(visit, "fans", model)),
     players: () => playersStep(model, playersOf(visit, model), { phone, open: visit.ui.open }),
     roster: () => rosterStep(model),
@@ -181,7 +182,7 @@ function noticesOf(model) {
   if (model.rosterChanged) {
     notes.push(renderCallout({ tone: "warn", title: t("after.rosterChanged"), actionHtml: renderButton({ label: t("after.reset"), dialog: true, data: { prepAction: "reset-side" } }) }));
   }
-  if (model.passed && model.stepIndex > 0 && model.agreed) {
+  if (model.passed && model.stepIndex > 0 && model.step !== "shootout" && model.agreed) {
     notes.push(renderCallout({ title: t("after.passed"), actionHtml: renderButton({ label: t("after.reopen"), dialog: true, data: { prepAction: "reopen" } }) }));
   }
   return notes.join("");
@@ -254,7 +255,9 @@ function take(visit, next, { keepPlayers = false } = {}) {
   const finished = finishes(visit.payload, next);
   visit.payload = next;
   if (!was) return { finished: false, tapped: false };
-  if (!sameValues(was[name], now[name]) || !sameValues(was.result, now.result)) {
+  // A visitor following the current step must see the deciding pair before continuing to income.
+  if (!visit.step && was.shootout && !was.shootout.winner && now.shootout?.winner) visit.step = "shootout";
+  if (!sameValues(was[name], now[name]) || !sameValues(was.result, now.result) || !sameValues(was.shootout, now.shootout)) {
     Object.assign(ui.drafts, { result: null, fans: null, finance: null, next: null });
     ui.unlocked = false;
   }

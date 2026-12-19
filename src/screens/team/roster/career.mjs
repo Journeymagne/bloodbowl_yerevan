@@ -127,7 +127,8 @@ const sppOf = (counters, weights) => SAID.reduce((sum, counter) => sum + countOf
 function titleOf({ kind, roundNumber, opponent }) {
   const name = String(opponent?.name ?? "");
   if (kind === "friendly") return t("teamPlayer.career.friendly", { opponent: name });
-  return t("teamPlayer.career.round", { round: roundNumber ?? "–", opponent: name });
+  const line = t("teamPlayer.career.round", { round: roundNumber ?? "–", opponent: name });
+  return kind === "finals" ? `${t("finals.title")} · ${line}` : line;
 }
 
 /** The result from the team's side, «W 2–1» «D 1–1» «L 0–2»; none for a match with no score (one on). */

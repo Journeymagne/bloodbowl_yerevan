@@ -1,0 +1,339 @@
+/* Finals share the league's palette. A column is a grid of equal tracks so its
+   centre lines still meet when names, status text or the drop line wrap. */
+.g-finals {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+  font: 400 15px/1.35 var(--font-body);
+  font-variant-numeric: tabular-nums;
+}
+
+.g-finals__body,
+.g-finals__panel,
+.g-finals__editor,
+.g-finals__editor label {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: var(--space-12);
+}
+.g-finals__body { gap: var(--space-20); }
+.g-finals__body > [role="alert"]:empty { display: none; }
+.g-finals__panel {
+  border-radius: var(--radius-2xl);
+  padding: var(--space-16) var(--space-20);
+  box-shadow: var(--ring);
+  background: var(--surface);
+}
+.g-finals :where(h2, h3, p, ol, ul) { margin: 0; padding: 0; }
+.g-finals :where(ul, ol) { list-style: none; }
+.g-finals :where(h2, h3) { font: 700 24px/1.2 var(--font-display); }
+.g-finals :where(h3) { font-size: 20px; }
+.g-finals :where(p, small) {
+  display: block;
+  color: var(--muted);
+  font: 400 14px/1.4 var(--font-body);
+}
+.g-finals small { font-size: 13px; }
+
+.g-finals__actions,
+.g-finals__bar,
+.g-finals__limit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+  gap: var(--space-10);
+}
+.g-finals__bar { justify-content: space-between; }
+.g-finals__bar > * { min-width: 0; max-width: 100%; }
+.g-finals__bar > .g-btn--primary,
+.g-finals__actions > .g-btn--primary { width: auto; }
+.g-finals .g-pagehead__meta { min-width: 0; max-width: 65%; }
+.g-finals :where(input[type="number"], select) {
+  min-width: 0;
+  max-width: 100%;
+  min-height: var(--size-touch);
+  padding: 0 var(--space-10);
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--ink);
+  font: 500 16px/1.3 var(--font-body);
+}
+.g-finals select { cursor: pointer; max-width: min(100%, 21rem); }
+.g-finals__limit { font-weight: 600; }
+.g-finals__limit input { width: 5rem; }
+.g-finals__limit input:invalid { border-color: var(--danger); }
+.g-finals [id="finals-limit-hint"] { margin-top: var(--space-4); }
+.g-finals__audit {
+  max-height: min(55vh, 32rem);
+  overflow-y: auto;
+}
+.g-finals__audit li {
+  padding-block: var(--space-10);
+  border-top: 1px solid var(--line);
+}
+.g-finals__audit li > * + * { display: block; margin-top: var(--space-4); }
+.g-finals__audit p { white-space: pre-wrap; }
+
+/* Three columns on a pitch-coloured ground. The two half-gutters form the
+   elbows, with each advancing path picked out as its result is confirmed. */
+.g-finals__draw {
+  --elbow: clamp(12px, 1.7vw, 30px);
+  --rail: color-mix(in srgb, var(--header-ink) 44%, var(--header));
+  min-width: 0;
+  padding: 18px var(--space-20);
+  border-radius: var(--radius-2xl);
+  background: var(--header);
+  color: var(--header-ink);
+}
+.g-finals__draw h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  margin-bottom: var(--space-12);
+}
+.g-finals__draw h2::before {
+  content: "";
+  width: 5px;
+  height: 23px;
+  background: var(--crest-gold);
+  transform: skew(-13deg);
+}
+.g-finals__draw > p { margin-top: var(--space-10); color: var(--header-muted); }
+.g-finals__draw > .g-seg { display: none; }
+.g-finals__tree {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: calc(2 * var(--elbow));
+}
+.g-finals__stage {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  min-width: 0;
+}
+.g-finals__stage h3 {
+  padding: 0 0 var(--space-6);
+  color: var(--header-muted);
+  font: 600 15px/1.25 var(--font-body);
+}
+.g-finals__stage[data-stage="F"] h3 { color: var(--crest-gold); }
+.g-finals__nodes {
+  display: grid;
+  grid-auto-rows: 1fr;
+  grid-template-columns: minmax(0, 1fr);
+}
+.g-finals__node {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  padding: var(--space-6) 0;
+}
+.g-finals__node::before,
+.g-finals__node::after {
+  content: "";
+  position: absolute;
+  width: var(--elbow);
+  top: 50%;
+  border-top: 2px solid var(--rail);
+  pointer-events: none;
+}
+.g-finals__node::before { right: 100%; }
+.g-finals__node::after {
+  left: 100%;
+  height: calc(50% + 2px);
+  border-right: 2px solid var(--rail);
+  border-top-right-radius: var(--radius-sm);
+}
+.g-finals__node:nth-child(even)::after {
+  top: 0;
+  border-top: 0;
+  border-bottom: 2px solid var(--rail);
+  border-radius: 0 0 var(--radius-sm);
+}
+.g-finals__node[data-decided]::after { border-color: var(--crest-gold); }
+.g-finals__node[data-filled]::before { border-color: var(--crest-gold); }
+.g-finals__stage[data-stage="Q"] .g-finals__node::before,
+.g-finals__stage[data-stage="F"] .g-finals__node::after { display: none; }
+
+.g-finals__match {
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  font: inherit;
+  text-align: start;
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--ring);
+}
+.g-finals button.g-finals__match { cursor: pointer; }
+.g-finals button.g-finals__match:is(:hover, :focus-visible) { outline: 3px solid var(--crest-gold); }
+.g-finals__node[data-slot="F"] .g-finals__match { box-shadow: 0 0 0 2px var(--crest-gold); }
+.g-finals__matchhead,
+.g-finals__side {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+.g-finals__matchhead,
+.g-finals__drop {
+  padding: var(--space-4) var(--space-10);
+  color: var(--ink-2);
+  background: var(--surface-3);
+  font-size: 12px;
+  line-height: 1.3;
+}
+.g-finals__matchhead { justify-content: space-between; text-align: end; }
+.g-finals__matchhead b { color: var(--ink); }
+.g-finals__node[data-my-path] .g-finals__matchhead { background: var(--crest-gold); color: var(--pitch-900); font-weight: 600; }
+.g-finals__node[data-my-path] .g-finals__matchhead b { color: inherit; }
+.g-finals__drop { display: block; }
+.g-finals__side { padding: var(--space-4) var(--space-10); min-height: 36px; }
+.g-finals__side + .g-finals__side { border-top: 1px solid var(--line); }
+.g-finals__side[data-winner] {
+  color: var(--accent-text);
+  background: var(--accent-tint);
+  box-shadow: inset 4px 0 var(--accent);
+}
+.g-finals__seed { flex: none; color: var(--muted); font-size: 12px; }
+.g-finals__name { flex: 1; min-width: 0; font-size: 14px; font-weight: 600; }
+.g-finals__side b { font: 700 20px/1 var(--font-display); }
+
+/* The podium has space for the finalists while the Swiss rounds continue. */
+.g-finals__podium {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(245px, 100%), 1fr));
+  gap: var(--space-10);
+}
+.g-finals__podium li {
+  display: flex;
+  gap: var(--space-14);
+  align-items: center;
+  padding: var(--space-14) var(--space-16);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--ring);
+}
+.g-finals__podium li > b { color: var(--muted); font: 700 42px/1 var(--font-display); }
+.g-finals__podium li:first-child { background: var(--header); color: var(--header-ink); }
+.g-finals__podium li:first-child > b,
+.g-finals__podium li:first-child > div > small { color: var(--crest-gold); }
+.g-finals__podium li:first-child small { color: var(--header-muted); }
+
+.g-finals__team {
+  display: flex;
+  gap: var(--space-8);
+  align-items: center;
+  min-width: 0;
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: start;
+}
+.g-finals__team > span:last-child { min-width: 0; }
+.g-finals__team + .g-finals__team { margin-top: var(--space-6); }
+.g-finals [data-mine] { background: var(--accent-tint-soft); }
+.g-finals__pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(160px, .8fr) minmax(140px, auto);
+  align-items: center;
+  gap: var(--space-12);
+  padding: var(--space-12) var(--space-8);
+  border-top: 1px solid var(--line);
+}
+.g-finals__pair:first-child { border: 0; }
+.g-finals__pair:focus { outline: 2px solid var(--accent-text); background: var(--accent-tint); }
+.g-finals__pair > :first-child > small { margin-bottom: var(--space-6); }
+.g-finals__pair > .g-finals__actions { justify-content: flex-end; }
+.g-finals__pair strong { font: 600 18px/1.4 var(--font-display); }
+.g-finals__scroll { min-width: 0; overflow-x: auto; }
+.g-finals table { border-collapse: collapse; width: 100%; }
+.g-finals :where(th, td) {
+  padding: var(--space-10) var(--space-8);
+  border-bottom: 1px solid var(--line);
+  text-align: center;
+  white-space: nowrap;
+}
+.g-finals th { color: var(--muted); font-size: 13px; font-weight: 600; }
+.g-finals th:nth-child(2) { min-width: 125px; text-align: start; white-space: normal; }
+.g-finals tbody th { color: var(--ink); font-size: 15px; }
+.g-finals td:first-child { font-weight: 700; }
+.g-finals td:last-child { font: 700 20px/1 var(--font-display); color: var(--accent-text); }
+.g-finals tr:last-child td,
+.g-finals tbody tr:last-child th { border-bottom: 0; }
+
+.g-finals__candidates {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 312px), 1fr));
+  gap: var(--space-6) var(--space-14);
+}
+.g-finals__check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  min-height: 56px;
+  padding: var(--space-8);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  background: var(--surface-2);
+  font-size: 14px;
+}
+.g-finals__check:has(:checked) { background: var(--accent-tint); }
+.g-finals__check input { width: 20px; height: 20px; margin: 0; flex: none; accent-color: var(--accent); }
+.g-finals__check > b { margin-left: auto; color: var(--accent-text); font-size: 13px; flex: none; }
+.g-finals__editor label { gap: var(--space-4); font-size: 14px; font-weight: 600; }
+.g-finals__editor select { max-width: 100%; }
+.g-finals__scores,
+.g-finals__fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-10); align-items: end; }
+.g-finals__scores { grid-template-columns: minmax(0, 1fr) 72px 72px; }
+.g-finals__scores b { align-self: center; }
+.g-finals__editor small:empty { display: none; }
+
+@media (max-width: 1100px) {
+  .g-finals__draw { --elbow: 10px; padding: var(--space-14); }
+  .g-finals__side { padding: var(--space-6) var(--space-8); gap: var(--space-4); }
+  .g-finals__name { font-size: 13px; }
+  .g-finals__pair { grid-template-columns: minmax(0, 1fr) minmax(120px, .8fr); }
+  .g-finals__pair > .g-finals__actions { grid-column: 1 / -1; justify-content: flex-start; }
+}
+@media (max-width: 900px) {
+  .g-finals .g-pagehead__meta { max-width: 100%; }
+  .g-finals__body { gap: var(--space-16); }
+  .g-finals__panel { padding: var(--space-14); }
+  .g-finals .g-seg__item { min-height: var(--size-touch); overflow-wrap: anywhere; }
+}
+@media (max-width: 750px), (min-width: 901px) and (max-width: 999px) {
+  .g-finals__draw > .g-seg { display: grid; margin-bottom: var(--space-8); }
+  .g-finals__draw .g-seg__item { font-size: 13px; }
+  .g-finals__tree {
+    position: relative;
+    grid-template-columns: repeat(3, 94%);
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    overscroll-behavior-x: contain;
+  }
+  .g-finals__stage { scroll-snap-align: start; grid-template-rows: 1fr; }
+  .g-finals__stage h3 { display: none; }
+  .g-finals__side { gap: var(--space-8); padding: var(--space-6) var(--space-10); }
+  .g-finals__name { font-size: 15px; }
+}
+@media (max-width: 600px) {
+  .g-finals__draw { margin-inline: -6px; padding: var(--space-12); }
+  .g-finals__panel { gap: var(--space-10); padding: var(--space-12); }
+  .g-finals__bar > .g-btn--primary,
+  .g-finals__actions > .g-btn--primary { width: 100%; }
+  .g-finals__bar .g-finals__actions { width: 100%; }
+  .g-finals__body .g-finals__actions select { width: 100%; max-width: 100%; }
+  .g-finals__pair { grid-template-columns: minmax(0, 1fr) minmax(95px, .8fr); padding-inline: 0; gap: var(--space-8); }
+  .g-finals__pair .g-btn { flex: 1; }
+  .g-finals :where(th, td) { padding: var(--space-8) var(--space-4); }
+  .g-finals :where(th, td):nth-child(4),
+  .g-finals :where(th, td):nth-child(5) { display: none; }
+  .g-finals tbody th { font-size: 14px; }
+  .g-finals .g-admin__switch .g-seg__item { font-size: 13px; }
+}

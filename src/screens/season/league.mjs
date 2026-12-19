@@ -126,10 +126,14 @@ function tableMarkup(model) {
 const failureMarkup = (model) => (model.failure ? `<div class="g-league__failed" role="alert">${renderCallout({ tone: "danger", title: model.failure })}</div>` : "");
 
 /** A desk's: the band «Table», then the table's card and the calendar side by side (DeskSeason.html without the board). */
+function finalsLink() {
+  return `<a class="g-league__admin" href="#/finals">${escapeHtml(t("finals.title"))}</a>`;
+}
+
 function deskMarkup(model) {
   const admin = model.admin
     ? `<a class="g-league__admin" href="${escapeHtml(adminSeasonUrl())}">${escapeHtml(t("league.admin"))}</a>` : "";
-  const head = renderPageHead({ title: t("league.title"), sub: model.line, metaHtml: admin });
+  const head = renderPageHead({ title: t("league.title"), sub: model.line, metaHtml: [finalsLink(), admin].filter(Boolean).join(" · ") });
   const viewer = { viewerId: model.viewerId, signedIn: model.signedIn };
   return `${head}<div class="g-league">${failureMarkup(model)}<div class="g-season__row">`
     + `${tableCardMarkup({ titleId: "league-title", bodyHtml: tableMarkup(model) })}`
@@ -142,7 +146,7 @@ function deskMarkup(model) {
  */
 export function leagueMarkup(model) {
   if (!model.phone) return deskMarkup(model);
-  const bar = `<div class="g-league__bar"><h2 class="g-league__title" id="league-title">${escapeHtml(model.title)}</h2>`
+  const bar = `<div class="g-league__bar"><h2 class="g-league__title" id="league-title">${escapeHtml(model.title)}</h2>${finalsLink()}`
     + `${model.after ? `<span class="g-league__after">${escapeHtml(model.after)}</span>` : ""}</div>`;
   return `${renderPageHead({ title: t("league.title") })}<div class="g-league">${failureMarkup(model)}${bar}${tableMarkup(model)}`
     + `${roundsMarkup(model.rounds, { viewerId: model.viewerId, signedIn: model.signedIn })}</div>`;

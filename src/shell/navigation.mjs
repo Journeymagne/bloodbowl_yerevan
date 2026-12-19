@@ -56,6 +56,8 @@ const OWNERS = {
   preMatch: ["matches", "season"],
   postMatch: ["matches", "season"],
   season: ["table", "season"],
+  finals: ["finals", "finals"],
+  adminFinals: ["settings", "administration"],
   coach: ["table", "season"],
   coachTeam: ["table", "season"],
   ref: ["ref", "ref"],
@@ -88,6 +90,7 @@ const FACES = {
   roster: { icon: "roster", label: () => t("shell.tab.roster") },
   matches: { icon: "calendar", label: () => t("shell.tab.matches") },
   table: { icon: "calendar", label: () => t("shell.tab.table") },
+  finals: { icon: "trophy", label: () => t("finals.title") },
   season: { icon: "calendar", label: () => t("shell.side.season") },
   ref: { icon: "book", label: () => t("shell.tab.ref") },
   settings: { icon: "settings", label: () => t("shell.tab.settings") },
@@ -117,8 +120,8 @@ function teamSubtitle(raceTitle, place) {
 }
 
 /** What every mode has after its own first items: the league's table, the reference and the settings. */
-const leagueTabs = () => [["table", seasonTabUrl()], ["ref", refUrl()], ["settings", settingsUrl()]];
-const leagueSide = () => [["season", seasonTabUrl()], ["ref", refUrl()], ["tabletop", "/play"], ["settings", settingsUrl()]];
+const leagueTabs = () => [["table", seasonTabUrl()], ["finals", "#/finals"], ["ref", refUrl()], ["settings", settingsUrl()]];
+const leagueSide = () => [["season", seasonTabUrl()], ["finals", "#/finals"], ["ref", refUrl()], ["tabletop", "/play"], ["settings", settingsUrl()]];
 
 /** The links of each mode, as `[key, href]` pairs in the order they are drawn. */
 function guestLinks() {
@@ -136,7 +139,7 @@ function coachLinks(team, isAdmin) {
       ["matches", teamUrl(team.id, "matches")],
       ...leagueTabs(),
     ],
-    side: [["overview", teamUrl(team.id)], ["roster", teamUrl(team.id, "roster")], ["season", teamUrl(team.id, "matches")], ["ref", refUrl()], ["tabletop", "/play"], ["settings", settingsUrl()], ...admin],
+    side: [["overview", teamUrl(team.id)], ["roster", teamUrl(team.id, "roster")], ["season", teamUrl(team.id, "matches")], ["finals", "#/finals"], ["ref", refUrl()], ["tabletop", "/play"], ["settings", settingsUrl()], ...admin],
   };
 }
 

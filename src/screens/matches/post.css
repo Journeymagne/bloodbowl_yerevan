@@ -9,6 +9,8 @@
 
 /* Seven steps in the frame's row of dots, where the preparation has five. */
 .g-prep__dotlist:has(> :nth-child(7)) { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.g-prep__dotlist:has(> :nth-child(8)) { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+.g-prep__dotlist:has(> :nth-child(8)) .g-prep__dotlabel { max-width: 100%; overflow-wrap: anywhere; }
 
 /* A desk's chip of the opponent's line over the button (DeskPostResult.html): 12px, a 7px dot; it wraps, never cut. */
 .g-after__lead { display: flex; }

@@ -42,6 +42,7 @@ async function withGameResultLock(pairingId, operation) {
 
 export async function proposeGameResult(pairingId, userId, body, isAdmin = false) {
   const game = (await loadUserGameRows(userId, pairingId, isAdmin))[0];
+  if (game?.match_kind === "finals") throw httpError(409, "FINALS_LOCKED");
   if (!game) throw httpError(404, "GAME_NOT_FOUND");
   await assertResultOutsidePostMatch(pairingId);
   if (!isAdmin) ensurePlayerCanSubmitGame(game);
@@ -143,6 +144,7 @@ export async function updateSeasonPairing(seasonId, pairingId, body, isAdmin = f
     [pairingId, seasonId],
   );
   const pairing = current.rows[0];
+  if (pairing?.match_kind === "finals") throw httpError(409, "FINALS_LOCKED");
   if (!pairing) throw httpError(404, "PAIRING_NOT_FOUND");
   await assertResultOutsidePostMatch(pairingId, client);
 

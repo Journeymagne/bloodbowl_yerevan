@@ -23,7 +23,7 @@ import { renderStatusChip } from "../../ui/status-chip.mjs";
 import { gaveWords } from "../team/roster/player-access.mjs";
 import { matchSpp, previewOf, scoreWords, signedMoney } from "./post-model.mjs";
 import { purchasesWords } from "./post-roster.mjs";
-import { actionFooter, noteMarkup, pointWords, postInjuryWords, rowMarkup } from "./post-steps.mjs";
+import { actionFooter, noteMarkup, pointWords, postInjuryWords, rowMarkup, shootoutSummary } from "./post-steps.mjs";
 
 /** A player of the side's match by id. */
 const playerOf = (side, id) => side.snapshot.players.find((player) => player.id === id) ?? side.baseRoster.players.find((player) => player.id === id);
@@ -101,7 +101,7 @@ export function reviewStep(model) {
   const cards = `<div class="g-after__sides">${sideCard(model, model.sideName, model.preview)}${sideCard(model, other, previewOf(model.post, other, model.data))}</div>`;
   // What the finish will do, until it is done: then the «finished» callout over the cards says it.
   const note = model.completed ? "" : noteMarkup(t(model.kind === "friendly" ? "after.reviewNoteFriendly" : "after.reviewNote"));
-  return { contentHtml: `${cards}${postGettingEvenMarkup(model)}${note}`, asideHtml: resultCard(model), footer: reviewFooter(model), cardTitle: t("after.reviewTitle") };
+  return { contentHtml: `${shootoutSummary(model.post)}${cards}${postGettingEvenMarkup(model)}${note}`, asideHtml: resultCard(model), footer: reviewFooter(model), cardTitle: t("after.reviewTitle") };
 }
 
 /** What a finished post-match says under the head: finished, and the way to the team's matches and to its roster. */

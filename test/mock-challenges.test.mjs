@@ -237,7 +237,7 @@ test("the cases empty, reset and fail; MOCK_EMPTY has no challenge and nobody to
 
 test("mock-api.mjs asks this module and answers no challenge of its own", () => {
   const api = readFileSync(new URL("../scripts/mock-api.mjs", import.meta.url), "utf8");
-  const lines = api.split("\n").filter((line) => /challenges/i.test(line));
+  const lines = api.split(/\r?\n/).filter((line) => /challenges/i.test(line));
   assert.equal(lines.length, 2, lines.join("\n"));
   assert.equal(lines[0], 'import { answerChallenges } from "./mock/challenges.mjs";');
   assert.match(lines[1], /for \(const answer of \[.*\banswerChallenges\b.*\]\)/);

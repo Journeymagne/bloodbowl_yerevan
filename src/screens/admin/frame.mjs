@@ -23,8 +23,8 @@ import { assertLinkHref } from "../../ui/markup.mjs";
 import { renderPageHead } from "../../ui/page-head.mjs";
 import { renderSegmentedControl } from "../../ui/segmented-control.mjs";
 
-/** The administration's two sections; a coach's page and a team's edit are the coaches'. */
-const SECTIONS = ["coaches", "season"];
+/** The administration's sections; a coach's page and a team's edit are the coaches'. */
+const SECTIONS = ["coaches", "season", "finals"];
 
 /** Whether the coach signed in is the league's administrator: the one the administration's screens are for. */
 export function isAdminViewer() {
@@ -37,7 +37,7 @@ export function isAdminViewer() {
  * @param {string} props.title the screen's `h1`
  * @param {string} [props.sub] text: the one line under the title (`renderPageHead` escapes it)
  * @param {string} [props.crumbsHtml] markup from `crumbsMarkup`: the path, under the title and its line
- * @param {"coaches"|"season"} props.section the section the screen is one of: its segment is the current one
+ * @param {"coaches"|"season"|"finals"} props.section the section the screen is one of: its segment is the current one
  * @param {boolean} [props.phone] a phone's head, which stands as a title (AdminMobile.html)
  */
 export function adminHeadMarkup({ title, sub = "", crumbsHtml = "", section, phone = false }) {
@@ -47,6 +47,7 @@ export function adminHeadMarkup({ title, sub = "", crumbsHtml = "", section, pho
     items: [
       { value: "coaches", label: t("administration.coaches"), href: adminUrl() },
       { value: "season", label: t("administration.season"), href: adminSeasonUrl() },
+      { value: "finals", label: t("finals.title"), href: "#/administration/finals" },
     ],
     selected: section,
   });

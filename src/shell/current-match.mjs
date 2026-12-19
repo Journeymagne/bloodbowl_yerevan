@@ -35,7 +35,8 @@ export { currentMatch, isMatchLive } from "../data/match-phase.mjs";
 /** «Round 7 · home», or the word for a friendly, which has no round: the card's line, and the overview's board's. */
 export function subLine(game, own) {
   if (game.kind === "friendly") return t("games.friendlyMatch");
-  return t("shell.match.round", { round: game.roundNumber, venue: own === "home" ? t("shell.match.home") : t("shell.match.away") });
+  const round = t("shell.match.round", { round: game.roundNumber, venue: own === "home" ? t("shell.match.home") : t("shell.match.away") });
+  return game.kind === "finals" ? `Finals · ${round}` : round;
 }
 
 /** A figure of the score proposed, [ours, theirs] from the team's side; null when either number is missing. */

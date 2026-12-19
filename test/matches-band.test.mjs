@@ -59,6 +59,11 @@ function input(over = {}) {
     current: currentMatch(games, "t1"), preview: null, opponent: null, records: null, phone: false, ...over };
 }
 
+test("Finals is identified even when a played match is selected from the desktop timeline", () => {
+  const final = { ...R1, kind: "finals" };
+  assert.match(bandBoard(input({ games: [final], index: 0 })).overline, /Finals/);
+});
+
 test("the band is the team's played matches in the order they were settled, then the current one", () => {
   const items = bandItems(GAMES, "t1", SEASON);
   assert.deepEqual(items.map((item) => item.label), ["1", "F", "2", "3"]);

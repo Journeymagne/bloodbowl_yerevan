@@ -64,6 +64,7 @@ function backMarkup() {
 
 /** What the card says: a technical result's reason; of a score sent, that the round is closed, or who confirms it. */
 function noteMarkup(model) {
+  if (model.shootout) return `<p class="g-game__note">${escapeHtml(model.shootout)}</p>`;
   if (model.technical) return `<p class="g-game__note">${escapeHtml(model.technical)}</p>`;
   if (model.roundClosed) return `<p class="g-game__note">${escapeHtml(t("gamePage.roundClosed"))}</p>`;
   if (!model.waitingFor) return "";

@@ -20,12 +20,12 @@ import { publicEvent } from "./match-events-store.mjs";
 import { gamesPlayedBefore } from "./post-match.mjs";
 
 const SELECT_MATCHES = `
-  SELECT id, match_kind, season_id, round_number, result_status, home_team_id, away_team_id, home_team_name, away_team_name,
+  SELECT id, match_kind, season_id, round_number, result_status, preparation_status, home_team_id, away_team_id, home_team_name, away_team_name,
          home_touchdowns, away_touchdowns
     FROM match_pairing_context
    WHERE $1::uuid IN (home_team_id, away_team_id) AND home_team_id IS NOT NULL AND away_team_id IS NOT NULL
      AND (result_status = 'confirmed' OR preparation_status = 'in_progress')
-     AND ($2::uuid IS NULL OR season_id = $2::uuid)
+     AND ($2::uuid IS NULL OR (match_kind = 'league' AND season_id = $2::uuid))
    ORDER BY created_at, id`;
 
 const SELECT_SNAPSHOTS = `
@@ -100,7 +100,7 @@ function describeMatch(row, teamId) {
  */
 export async function loadPlayerHistory(db, { teamId, playerId, seasonId = null }) {
   const { rows: pairings } = await db.query(SELECT_MATCHES, [teamId, seasonId]);
-  const ids = pairings.map((row) => row.id);
+  const ids = pairings.filter((row) => row.preparation_status !== "adjudicated").map((row) => row.id);
   const snapshots = byMatch((await db.query(SELECT_SNAPSHOTS, [teamId, ids])).rows, (row) => row.snapshot);
   const applications = byMatch((await db.query(SELECT_APPLICATIONS, [teamId, ids])).rows, (row) => ({ before: row.before_roster, after: row.after_roster }));
   const sides = byMatch((await db.query(SELECT_POST_SIDES, [teamId, ids])).rows,
@@ -110,7 +110,7 @@ export async function loadPlayerHistory(db, { teamId, playerId, seasonId = null 
   const matches = [];
   for (const { id } of pairings) {
     matches.push(await matchInput(db, teamId, {
-      id, snapshot: snapshots.get(id) ?? null, application: applications.get(id) ?? null, stored: sides.get(id), events: ofMatch.get(id),
+      id, snapshot: snapshots.get(id) ?? null, application: applications.get(id) ?? null, stored: sides.get(id), events: ofMatch.get(id) ?? [],
     }));
   }
   const career = playerHistory(playerId, matches, events.filter((event) => event.pairingId === null));

@@ -34,7 +34,7 @@ import { seasonCallFor } from "../../data/season-entry.mjs";
 import { matchRecords } from "../../domain/match/preview.mjs";
 import { currentMatch, matchActions, sentCasualties, sentScore, subLine } from "../../shell/current-match.mjs";
 import { beforeFigures } from "./before.mjs";
-import { bandBoard, bandItems, previewFor, seasonResults } from "./band.mjs";
+import { bandBoard, bandItems, matchRoundLabel, previewFor, seasonResults } from "./band.mjs";
 
 /** The phases of the match on, as the card says them (decision 2). */
 export const MATCH_PHASES = Object.freeze(["idle", "preparing", "live", "post", "sent"]);
@@ -123,7 +123,7 @@ function cardOf({ current, team, seasonData, preview, opponent, records }) {
  * @param {string} teamId
  */
 function resultRow(result, teamId) {
-  const word = result.friendly ? t("ui.result.tName") : t("matches.before.round", { round: result.round });
+  const word = roundWord(result.game);
   const line = [word, raceTeamOf(result.opponentRace)?.title, t("matches.band.cas", { cas: result.cas })].filter(Boolean).join(" · ");
   return {
     gameId: result.gameId, result: result.friendly ? gameOutcome(result.game, teamId) ?? result.result : result.result, opponent: result.opponent,
@@ -182,7 +182,7 @@ function othersOf(games, teamId, shownId) {
   return openGames(games, teamId, shownId).map(({ game, phase }) => {
     const rival = game[gameSides(game, teamId).other].team?.name ?? "";
     const friendly = game.kind === "friendly";
-    return { key: game.id, label: friendly ? "" : t("matches.before.round", { round: game.roundNumber }),
+    return { key: game.id, label: friendly ? "" : matchRoundLabel(game),
       title: friendly ? t("matches.otherFriendly", { opponent: rival }) : rival, note: t(`matches.status.${phase}`), href: openHref(game, phase), phase };
   });
 }
@@ -214,7 +214,7 @@ export function seasonLineOf(seasonData) {
 }
 
 /** The calendar's word of a match: «Round 3», «Friendly». */
-const roundWord = (game) => (game.kind === "friendly" ? t("ui.result.tName") : t("matches.before.round", { round: game.roundNumber }));
+const roundWord = (game) => (game.kind === "friendly" ? t("ui.result.tName") : matchRoundLabel(game));
 
 /** A side's opponent as the calendar names him: his team's name, leading to it when the server names its coach and team. */
 const opponentRef = (rival) => ({ name: rival?.team?.name ?? "", href: teamHrefOf(rival) });

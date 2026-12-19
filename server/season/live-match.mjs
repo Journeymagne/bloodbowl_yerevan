@@ -44,7 +44,7 @@ const TEAM_HAS_LIVE_MATCH = `
       FROM match_roster_snapshots s
       JOIN season_pairings p ON p.id = s.pairing_id
       LEFT JOIN match_post_games g ON g.pairing_id = s.pairing_id
-     WHERE s.saved_team_id = $1 AND ${LIVE_MATCH}
+     WHERE s.saved_team_id = $1 AND p.id IS DISTINCT FROM $2::uuid AND ${LIVE_MATCH}
   ) AS live`;
 
 const PAIRING_IS_LIVE = `
@@ -103,10 +103,11 @@ export async function lockLiveSide(client, { pairingId, teamId, user }) {
  *
  * @param {{ query: Function }} db the client of the edit's transaction, or a pool
  * @param {string} teamId the team's id as the database holds it
+ * @param {string|null} exceptPairing the game being closed or rolled back
  * @returns {Promise<boolean>}
  */
-export async function teamHasLiveMatch(db, teamId) {
-  return (await db.query(TEAM_HAS_LIVE_MATCH, [teamId])).rows[0].live;
+export async function teamHasLiveMatch(db, teamId, exceptPairing = null) {
+  return (await db.query(TEAM_HAS_LIVE_MATCH, [teamId, exceptPairing])).rows[0].live;
 }
 
 /**

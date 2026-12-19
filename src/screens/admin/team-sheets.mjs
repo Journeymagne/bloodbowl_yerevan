@@ -62,7 +62,8 @@ const option = (value, label, chosen) => `<option value="${escapeHtml(value)}"${
 
 /** A match of the team as its option says it: «Round 6 · against Silverbrook Rangers · 2–1», «Friendly · against …»; the score is the team's first. */
 function matchLabel({ kind, roundNumber, opponent, score }) {
-  const words = kind === "league" && roundNumber ? t("adminTeam.fallen.league", { round: roundNumber, opponent }) : t("adminTeam.fallen.friendly", { opponent });
+  const match = kind !== "friendly" && roundNumber ? t("adminTeam.fallen.league", { round: roundNumber, opponent }) : t("adminTeam.fallen.friendly", { opponent });
+  const words = kind === "finals" ? `${t("finals.title")} · ${match}` : match;
   return Array.isArray(score) && score.length === 2 ? `${words} · ${score[0]}–${score[1]}` : words;
 }
 

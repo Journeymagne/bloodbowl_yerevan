@@ -29,7 +29,7 @@ import { postMatchUrl } from "../../core/routes.mjs";
 import { TECHNICAL_REASONS, seasonPoints } from "../../domain/league-rules.mjs";
 import { otherSide } from "../../domain/match/rules.mjs";
 import { PAINTING_BONUS, nextDedicatedFans, postIncome } from "../../domain/post-match/finance.mjs";
-import { PLAYERS_STAGE, RESULT_MODES, postOutcome } from "../../domain/post-match/rules.mjs";
+import { PLAYERS_STAGE, RESULT_MODES, needsShootout, postOutcome, teamTouchdowns } from "../../domain/post-match/rules.mjs";
 import { postPoints, scoreMismatches, sideRecords } from "../../domain/post-match/score.mjs";
 import { fanFactorBonus } from "../../domain/post-match/statistics.mjs";
 import { renderCallout } from "../../ui/callout.mjs";
@@ -184,9 +184,11 @@ function scoreCard(model, score, locked) {
     + `<span class="g-after__counterk">${escapeHtml(t(`after.stat.${counter}`))}</span>`
     + `${counterMarkup({ which: "other", counter, value: score[rival][counter], team: teams.other, locked })}</div>`;
   const friendly = model.kind === "friendly";
-  const points = postPoints({ result: score }, own, model.kind);
-  const outcome = t(`after.outcome.${postOutcome({ result: score }, own)}`);
-  const forYou = friendly ? `<span class="g-after__for">${escapeHtml(t("after.offTable"))}</span>`
+  const match = { result: score, kind: model.kind, shootout: model.post.shootout };
+  const points = postPoints(match, own, model.kind);
+  const outcome = t(`after.outcome.${postOutcome(match, own)}`);
+  const pending = needsShootout(match) && !match.shootout?.winner;
+  const forYou = pending ? noteMarkup(t("shootout.rules")) : friendly ? `<span class="g-after__for">${escapeHtml(t("after.offTable"))}</span>`
     : `<span class="g-after__for">${escapeHtml(t("after.forYou", { outcome }))}</span><b class="g-after__pts">${escapeHtml(t("after.points", { points: points.total }))}</b>`;
   return `<div class="g-after__card"><div class="g-after__teams"><span>${escapeHtml(teams.own)}</span><span class="g-after__teamr">${escapeHtml(teams.other)}</span></div>`
     + `${line("touchdowns")}${line("casualties")}<div class="g-after__forrow">${forYou}</div></div>`;
@@ -203,7 +205,7 @@ export function mismatchMarkup(model, post, { ownOnly = false } = {}) {
   const parts = mismatches.filter((item) => item.side === model.sideName)
     .map((item) => t("after.mismatchOwn", { counter: t(`after.stat.${item.counter}`), score: item.score, records: item.records }));
   if (mismatches.some((item) => item.side !== model.sideName)) parts.push(t("after.mismatchOther"));
-  const hint = model.current < PLAYERS_STAGE
+  const hint = model.own.stage < PLAYERS_STAGE
     ? model.agreed ? "after.mismatchBeforePlayers" : "after.mismatchBeforeAgreement"
     : "after.mismatchTail";
   return `<div class="g-after__alert" role="alert"><b class="g-after__alerttitle">${escapeHtml(t("after.mismatch"))}</b>`
@@ -247,10 +249,14 @@ function modeCard(model, score, locked) {
 /** The score's footer (decision «How each write goes»): send; confirm the opponent's; wait for them; once agreed on, with a quiet way to change it. */
 function resultFooter(model, draft, score) {
   const { post, sideName } = model;
+  if (post.shootout && !draft.unlocked) {
+    const started = post.shootout.pending || post.shootout.rolls.length;
+    return { ...model.footer, quiet: started || post.result.official ? null : { action: "unlock-result", label: t("after.change") } };
+  }
   if (post.result?.official || model.completed || model.confirmed) return nextLink(model, "fans");
   const refused = resultRefusal(score);
   if (model.agreed && !draft.unlocked) return nextLink(model, "fans", { quiet: { action: "unlock-result", label: t("after.change") } });
-  if (model.agreed) return actionFooter("result", t("after.send"), refused || (draft.changed ? "" : t("after.changeFirst")));
+  if (model.agreed || post.shootout) return actionFooter("result", t("after.send"), refused || (draft.changed ? "" : t("after.changeFirst")));
   if (!post.result) return actionFooter("result", t("after.send"), refused);
   const ours = post.result.accepted[sideName];
   if (draft.changed) return actionFooter("result", t(ours ? "after.send" : "after.sendOwn"), refused);
@@ -265,12 +271,54 @@ function resultFooter(model, draft, score) {
 export function resultStep(model, draft) {
   const { post } = model;
   const official = Boolean(post.result?.official);
-  const locked = official || model.completed || model.confirmed || (model.agreed && !draft.unlocked);
+  const locked = official || model.completed || model.confirmed || ((model.agreed || post.shootout) && !draft.unlocked);
   const score = draftScore(model, draft);
   const contentHtml = `${official ? renderCallout({ title: t("after.official") }) : ""}${recordsCard(model)}`
     + `${scoreCard(model, score, locked || score.mode === "technical")}${mismatchMarkup(model, { ...post, result: score })}`
-    + `${official ? "" : modeCard(model, score, locked)}${noteMarkup(t("after.agreeNote"))}`;
+    + (post.shootout?.winner ? shootoutSummary(post) : `${official ? "" : modeCard(model, score, locked)}`
+      + noteMarkup(t(needsShootout({ kind: model.kind, result: score }) ? "shootout.lock" : "after.agreeNote")));
   return { contentHtml, asideHtml: "", footer: resultFooter(model, draft, score) };
+}
+
+/** Scores and dice in fixture order, as in the match header. */
+export function shootoutSummary(post) {
+  const series = post.shootout;
+  if (!series) return "";
+  const teams = `<div class="g-after__teams"><span>${escapeHtml(post.home.team.name)}</span>`
+    + `<span class="g-after__teamr">${escapeHtml(post.away.team.name)}</span></div>`;
+  const final = series.winner ? `<div class="g-after__total"><span class="g-after__totalk">${escapeHtml(t("shootout.final"))}</span>`
+    + `<b class="g-after__big">${escapeHtml(scoreWords(post, "home"))}</b></div>`
+    + noteMarkup(t("shootout.bonus", { team: post[series.winner].team.name })) : "";
+  return `<div class="g-after__card" role="status">${teams}`
+    + rowMarkup(t("shootout.field"), `${post.result.home.touchdowns}–${post.result.away.touchdowns}`)
+    + rowMarkup(t("shootout.title"), `${series.homeWins}–${series.awayWins}`)
+    + `${final}</div>`;
+}
+
+function shootoutHistory(post) {
+  if (!post.shootout.rolls.length) return "";
+  const rows = post.shootout.rolls.map(({ home, away }, index) => {
+    const winner = home === away ? t("shootout.tie") : post[home > away ? "home" : "away"].team.name;
+    return rowMarkup(t("shootout.attempt", { n: index + 1 }), `${home}–${away}`, { sub: winner, tone: "keep" });
+  });
+  return `<div class="g-after__card g-after__card--rows">${labelMarkup(t("shootout.history"))}${rows.join("")}</div>`;
+}
+
+/** At the table, pressing a face asks for confirmation. The site button asks the server for one D6. */
+export function shootoutStep(model) {
+  const { post, sideName } = model, series = post.shootout;
+  const cardTitle = t("shootout.title");
+  const summary = shootoutSummary(post), history = shootoutHistory(post);
+  if (series.winner) return { contentHtml: summary + history, asideHtml: "", cardTitle, footer: nextLink(model, "fans") };
+  const ours = series.pending?.[sideName], theirs = series.pending?.[otherSide(sideName)];
+  const attempt = t("shootout.attempt", { n: series.rolls.length + 1 });
+  const canRoll = !model.readonly && model.ownCoach && !ours;
+  const hint = !model.ownCoach ? t("shootout.coach") : ours ? t("shootout.wait") : "";
+  const faces = [1, 2, 3, 4, 5, 6].map(n => `<button type="button" class="g-prep__face" aria-haspopup="dialog" data-shootout-face="${n}">${n}</button>`);
+  const table = canRoll ? `${labelMarkup(t("shootout.table"))}<div class="g-prep__faces g-prep__faces--6" role="group" aria-label="${escapeHtml(t("shootout.table"))}">${faces.join("")}</div>` : "";
+  const status = Number.isInteger(ours) ? rowMarkup(t("shootout.yourRoll"), String(ours)) : theirs ? noteMarkup(t("shootout.hidden")) : "";
+  const card = `<div class="g-after__card">${labelMarkup(attempt)}${noteMarkup(t("shootout.rules"))}${status}${table}</div>`;
+  return { contentHtml: summary + card + history, asideHtml: "", cardTitle, footer: actionFooter("shootout", t("shootout.roll"), hint) };
 }
 
 // ———————————————————————————————————— the income ————————————————————————————————————
@@ -327,7 +375,7 @@ function incomeCard(model, draft) {
     const factor = (key) => Number(post[key].snapshot.fanFactor || 0) + fanFactorBonus(post[key]);
     const per = result.mode === "conceded" ? 10 : 5;
     rows = rowMarkup(t("after.attendance"), formatMoney(income.attendanceIncome), { sub: t("after.attendanceSub", { home: factor("home"), away: factor("away"), sum: income.attendance, per }) })
-      + rowMarkup(t("after.touchdowns"), formatMoney(income.touchdownsIncome), { sub: t("after.touchdownsSub", { count: result[name].touchdowns }) })
+      + rowMarkup(t("after.touchdowns"), formatMoney(income.touchdownsIncome), { sub: t("after.touchdownsSub", { count: teamTouchdowns(post, name) }) })
       + rowMarkup(t("after.nonStalling"), formatMoney(income.nonStallingIncome))
       + rowMarkup(t("after.painting"), formatMoney(income.paintingIncome));
   }

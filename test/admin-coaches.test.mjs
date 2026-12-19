@@ -210,7 +210,7 @@ test("a phone's administration: the two links, the round's card, the rows with t
   assert.equal(view.querySelector("h1").textContent, "Administration");
   assert.ok(view.querySelector(".g-pagehead").classList.contains("g-pagehead--phone"), "the title stands on a phone");
   assert.deepEqual(view.querySelectorAll(".g-admin__switch a").map((link) => [link.textContent, link.getAttribute("href")]),
-    [["Coaches", "#/administration"], ["Season", "#/administration/season"]]);
+    [["Coaches", "#/administration"], ["Season", "#/administration/season"], ["Finals", "#/administration/finals"]]);
   const round = view.querySelector(".g-coaches__round");
   assert.equal(round.querySelector(".g-coaches__roundtitle").textContent, "Round 7 · awaiting confirmation: 2");
   assert.equal(round.querySelector(".g-coaches__roundnote").textContent, "Round 8 can be generated once every result is confirmed.");

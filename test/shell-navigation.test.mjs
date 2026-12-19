@@ -14,12 +14,12 @@ const at = (name, extra = {}) => ({ route: { name, params: {} }, user: COACH, te
 const keys = (items) => items.map((item) => item.key);
 const current = (items) => items.filter((item) => item.current).map((item) => item.key);
 
-test("a coach with a team gets seven tabs and six side items, including the tabletop", () => {
+test("a coach with a team gets eight tabs and seven side items, including the tabletop", () => {
   const model = shellModel(at("teamRoster"));
   assert.equal(model.mode, "coach");
-  assert.deepEqual(keys(model.tabs), ["overview", "team", "roster", "matches", "table", "ref", "settings"]);
-  assert.deepEqual(model.tabs.map((tab) => tab.href), ["#/t/t1", "#/t/t1/team", "#/t/t1/roster", "#/t/t1/matches", "#/season", "#/ref", "#/settings"]);
-  assert.deepEqual(keys(model.side), ["overview", "roster", "season", "ref", "tabletop", "settings"]);
+  assert.deepEqual(keys(model.tabs), ["overview", "team", "roster", "matches", "table", "finals", "ref", "settings"]);
+  assert.deepEqual(model.tabs.map((tab) => tab.href), ["#/t/t1", "#/t/t1/team", "#/t/t1/roster", "#/t/t1/matches", "#/season", "#/finals", "#/ref", "#/settings"]);
+  assert.deepEqual(keys(model.side), ["overview", "roster", "season", "finals", "ref", "tabletop", "settings"]);
   assert.equal(model.side.find(item => item.key === "tabletop").href, "/play");
   assert.deepEqual(model.brand, { name: "Ashgrove Wardens", sub: "Human · #2 in the league", sideSub: "Human", switchTeam: true });
 });
@@ -46,7 +46,7 @@ test("an admin has administration on the desktop; the mobile reaches it from Set
 test("each route lights the tab and the side item that own it", () => {
   const table = {
     home: ["overview", "overview"], team: ["overview", "overview"], teamManage: ["team", "roster"], teamPlayer: ["roster", "roster"],
-    teamChallenges: ["matches", "season"], coachTeam: ["table", "season"], season: ["table", "season"],
+    teamChallenges: ["matches", "season"], coachTeam: ["table", "season"], season: ["table", "season"], finals: ["finals", "finals"],
     refSection: ["ref", "ref"], page: ["ref", "ref"], league: ["ref", "ref"], legal: ["ref", "ref"], settings: ["settings", "settings"],
   };
   for (const [name, [tab, side]] of Object.entries(table)) {
@@ -82,7 +82,7 @@ test("the settings light the tab «Team» and the SideNav's «Roster», as the t
 
 test("a coach without a team keeps the league's tabs and a header that leads to creating one", () => {
   const model = shellModel(at("home", { team: null, raceTitle: "", place: null }));
-  assert.deepEqual(keys(model.tabs), ["overview", "table", "ref", "settings"]);
+  assert.deepEqual(keys(model.tabs), ["overview", "table", "finals", "ref", "settings"]);
   assert.equal(model.tabs[0].href, "#/");
   // The header opens the switcher, which offers the first team (stage 06): a button, with no address of its own.
   assert.equal(model.brand.switchTeam, true);
@@ -114,7 +114,7 @@ test("a coach whose list of teams was not read gets the league's name, not an of
   assert.equal(model.brand.sub, "Blood Bowl Sevens");
   assert.equal(model.brand.switchTeam, false);
   assert.equal(model.brand.href, "#/");
-  assert.deepEqual(keys(model.tabs), ["overview", "table", "ref", "settings"]);
+  assert.deepEqual(keys(model.tabs), ["overview", "table", "finals", "ref", "settings"]);
   assert.equal(shellModel(at("team", { team: null, teamsRead: true })).brand.name, "No team yet", "a list read and empty is no team");
   assert.equal(shellModel(at("team", { teamsRead: false })).brand.name, "Ashgrove Wardens", "a team in hand is named whatever the list says");
 });
@@ -122,8 +122,8 @@ test("a coach whose list of teams was not read gets the league's name, not an of
 test("a guest gets home, table, reference and settings, and no team", () => {
   const model = shellModel(at("season", { user: null, team: null }));
   assert.equal(model.mode, "guest");
-  assert.deepEqual(keys(model.tabs), ["home", "table", "ref", "settings"]);
-  assert.deepEqual(keys(model.side), ["home", "season", "ref", "tabletop", "settings"]);
+  assert.deepEqual(keys(model.tabs), ["home", "table", "finals", "ref", "settings"]);
+  assert.deepEqual(keys(model.side), ["home", "season", "finals", "ref", "tabletop", "settings"]);
   assert.equal(model.brand.switchTeam, false);
 });
 
@@ -171,8 +171,8 @@ test("no link of the shell is sent on by the router: a guest is never offered My
     }
   }
   const guest = shellModel(at("home", { user: null, team: null }));
-  assert.deepEqual(guest.tabs.map((tab) => tab.href), ["#/", "#/season", "#/ref", "#/settings"]);
-  assert.deepEqual(guest.side.map((item) => item.href), ["#/", "#/season", "#/ref", "/play", "#/settings"]);
+  assert.deepEqual(guest.tabs.map((tab) => tab.href), ["#/", "#/season", "#/finals", "#/ref", "#/settings"]);
+  assert.deepEqual(guest.side.map((item) => item.href), ["#/", "#/season", "#/finals", "#/ref", "/play", "#/settings"]);
   assert.equal(guest.brand.href, "#/");
 });
 
@@ -226,8 +226,8 @@ test("every address the router knows lights one tab and one side item, or none f
 
 test("a coach without a team still reaches administration, and a name that is no route lights nothing", () => {
   const model = shellModel(at("settings", { user: ADMIN, team: null }));
-  assert.deepEqual(keys(model.side), ["overview", "season", "ref", "tabletop", "settings", "administration"]);
-  assert.deepEqual(keys(model.tabs), ["overview", "table", "ref", "settings"]);
+  assert.deepEqual(keys(model.side), ["overview", "season", "finals", "ref", "tabletop", "settings", "administration"]);
+  assert.deepEqual(keys(model.tabs), ["overview", "table", "finals", "ref", "settings"]);
   assert.equal(model.brand.name, "No team yet");
   assert.equal(model.brand.sub, "Create a team");
   for (const name of ["constructor", "toString", "nowhere"]) {
@@ -255,12 +255,12 @@ test("labels and the place read in the language of the page", () => {
   initLocale("ru");
   try {
     const model = shellModel(at("teamRoster", { user: ADMIN }));
-    assert.deepEqual(model.tabs.map((tab) => tab.label), ["Обзор", "Команда", "Состав", "Матчи", "Турнир", "Справочник", "Настройки"]);
+    assert.deepEqual(model.tabs.map((tab) => tab.label), ["Обзор", "Команда", "Состав", "Матчи", "Турнир", "Финал сезона", "Справочник", "Настройки"]);
     // The administration item carries a soft hyphen: in the 200px column the word would not fit, and breaks there.
-    assert.deepEqual(model.side.map((item) => item.label), ["Обзор", "Состав", "Сезон", "Справочник", "Играть онлайн · Демо", "Настройки", "Администри\u00ADрование"]);
+    assert.deepEqual(model.side.map((item) => item.label), ["Обзор", "Состав", "Сезон", "Финал сезона", "Справочник", "Играть онлайн · Демо", "Настройки", "Администри\u00ADрование"]);
     assert.equal(model.brand.sub, "Human · 2-е место в лиге");
     assert.equal(model.brand.sideSub, "Human");
-    assert.deepEqual(shellModel(at("home", { user: null, team: null })).tabs.map((tab) => tab.label), ["Главная", "Турнир", "Справочник", "Настройки"]);
+    assert.deepEqual(shellModel(at("home", { user: null, team: null })).tabs.map((tab) => tab.label), ["Главная", "Турнир", "Финал сезона", "Справочник", "Настройки"]);
   } finally {
     initLocale("en");
   }
@@ -289,7 +289,7 @@ test("every glyph the model hands out, in every mode, is one icon() can draw", (
     }
   }
   // The administration item has a glyph of its own, not a borrowed padlock.
-  assert.deepEqual([...seen].sort(), ["book", "calendar", "overview", "play", "roster", "settings", "shield"]);
+  assert.deepEqual([...seen].sort(), ["book", "calendar", "overview", "play", "roster", "settings", "shield", "trophy"]);
 });
 
 test("a route the router gains is a route the model must be told about", () => {
@@ -298,7 +298,7 @@ test("a route the router gains is a route the model must be told about", () => {
   assert.deepEqual([...ROUTE_NAMES].sort(), [...OWNED_ROUTES, ...leftOut].sort());
   assert.deepEqual(OWNED_ROUTES.size + leftOut.length, ROUTE_NAMES.size, "no route is both owned and left out");
   // And the names are the router's own: every shape of address lands on one of them, and every one is landed on.
-  const addresses = ["home", "login", "register", "settings", "teams", "teams/new", "ref", "ref/skills", "administration", "legal", "t/t1", "t/t1/team", "t/t1/settings", "t/t1/roster",
+  const addresses = ["home", "finals", "administration/finals", "login", "register", "settings", "teams", "teams/new", "ref", "ref/skills", "administration", "legal", "t/t1", "t/t1/team", "t/t1/settings", "t/t1/roster",
     "t/t1/roster/p1", "t/t1/matches", "t/t1/challenges", "coaches/u2", "coaches/u2/teams/t9", "games/g1", "games/g1/pre-match", "games/g1/post-match", "season", "season/rounds",
     "overview/rules", "administration/users/u2", "administration/users/u2/teams/t9/edit", "administration/season",
     "administration/users/u2/teams/t9/edit/p1", "leagues/chaos-clash", "no-such-slug"];

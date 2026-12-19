@@ -75,6 +75,6 @@ const server = http.createServer(async (request, response) => {
   await handleStatic(request, response, url);
 });
 
-server.listen(appPort, () => {
+server.listen(appPort, process.env.APP_HOST || undefined, () => {
   startupLog(`Gata League site and API are running at http://localhost:${appPort}`);
 });

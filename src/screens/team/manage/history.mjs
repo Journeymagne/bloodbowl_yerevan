@@ -34,7 +34,8 @@ function matchWords(entry, games) {
   const game = entry.pairingId ? (games ?? []).find((item) => item.id === entry.pairingId) : null;
   if (!game) return "";
   if (game.kind === "friendly") return t("games.friendlyMatch");
-  return Number(game.roundNumber) > 0 ? t("treasury.when.round", { round: game.roundNumber }) : "";
+  const round = Number(game.roundNumber) > 0 ? t("treasury.when.round", { round: game.roundNumber }) : "";
+  return game.kind === "finals" ? `${t("finals.title")} · ${round}` : round;
 }
 
 /**

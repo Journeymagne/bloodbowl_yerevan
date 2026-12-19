@@ -21,6 +21,15 @@
 
 /** @type {Readonly<Record<string, string>>} code → the English it used to say */
 export const API_ERRORS = Object.freeze({
+  FINALS_NOT_FOUND: "This Finals tournament is unavailable.",
+  FINALS_LOCKED: "Check the current Finals round, outstanding results and active participants.",
+  FINALS_SEASON_LOCKED: "The regular season is locked for Finals.",
+  FINALS_INVALID: "Check the entries, round limit and score. A draw requires a shootout won by four rolls.",
+  FINALS_TEAM_CHANGED: "A team has changed since its Finals match. No matches were rolled back.",
+  FINALS_ROLLBACK_UNSAFE: "This round cannot be restored safely. No matches were rolled back.",
+  FINALS_SWAP: "Select two different tables in the same draw.",
+  FINALS_REASON: "Enter a reason of up to 500 characters.",
+  FINALS_CHANGED: "Finals have changed. Refresh the page before trying again.",
   POST_VALUE: 'Enter a valid non-negative whole number.',
   POST_DICE: 'Enter the result of a D{maximum} roll.',
   POST_STATISTICS: 'Player TD and CAS totals must match the result. Technical wins have no played TD or CAS.',

@@ -63,18 +63,18 @@ test("the switch leads to the coaches and to the season, the current one marked"
   const page = mount(adminHeadMarkup({ title: "Тренеры", section: "coaches" }));
   assert.equal(page.querySelector("h1").textContent, "Тренеры");
   const links = [...page.querySelectorAll(".g-admin__switch a")];
-  assert.deepEqual(links.map((link) => link.getAttribute("href")), ["#/administration", "#/administration/season"]);
-  assert.deepEqual(links.map((link) => link.textContent), ["Coaches", "Season"]);
-  assert.deepEqual(links.map((link) => link.getAttribute("aria-current")), ["page", null]);
+  assert.deepEqual(links.map((link) => link.getAttribute("href")), ["#/administration", "#/administration/season", "#/administration/finals"]);
+  assert.deepEqual(links.map((link) => link.textContent), ["Coaches", "Season", "Finals"]);
+  assert.deepEqual(links.map((link) => link.getAttribute("aria-current")), ["page", null, null]);
   // The segments draw their own <nav> (L20): the switch around them is a <div>, never a second nav.
   assert.equal(page.querySelector(".g-admin__switch").tagName, "DIV");
   assert.equal(page.querySelectorAll("nav").length, 1);
   assert.equal(page.querySelector("nav").getAttribute("aria-label"), "Administration sections");
 
   const season = mount(adminHeadMarkup({ title: "Season 1", sub: "Swiss system", section: "season" }));
-  assert.deepEqual([...season.querySelectorAll(".g-admin__switch a")].map((link) => link.getAttribute("aria-current")), [null, "page"]);
+  assert.deepEqual([...season.querySelectorAll(".g-admin__switch a")].map((link) => link.getAttribute("aria-current")), [null, "page", null]);
   assert.equal(season.querySelector(".g-pagehead__sub").textContent, "Swiss system");
-  assert.throws(() => adminHeadMarkup({ title: "Teams", section: "teams" }), /section/, "every screen of the administration is one of the two");
+  assert.throws(() => adminHeadMarkup({ title: "Teams", section: "teams" }), /section/, "every screen of the administration is a known section");
 });
 
 test("a phone's head stands as a title; a desk's is the band", () => {

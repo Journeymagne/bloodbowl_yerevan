@@ -309,7 +309,7 @@ export const overviewCards = [
         items: [
           "Tournament Bracket: Matches are assigned using the Swiss system.",
           "Tie-breakers: total touchdowns, then total casualties, then games played.",
-          "Playoff Qualification: Depending on the number of participants, the players at the top of the standings will receive an automatic bye into the tournament's playoff winner's bracket.",
+          "In Finals, season standings determine seeding only. The top eight teams present play for gold and silver. The rest start in a Swiss tournament of at least three rounds. Quarter-final and semi-final losers join the next Swiss round with all their Finals results. The Swiss winner takes bronze. Every drawn Finals match goes to a penalty shootout. Both coaches roll a D6 per attempt, repeating ties. The first to win four attempts earns one team touchdown. No player receives SPP for the shootout.",
         ],
       },
     ],

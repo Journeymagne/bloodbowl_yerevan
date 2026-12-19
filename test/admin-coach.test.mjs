@@ -213,7 +213,8 @@ test("a phone's coach: the cards in one column, the same ways", async () => {
   assert.ok(view.querySelector(".g-acoach--phone"));
   assert.ok(view.querySelector(".g-pagehead").classList.contains("g-pagehead--phone"), "the title stands on a phone");
   assert.equal(view.querySelector("h1").textContent, "Coach");
-  assert.deepEqual(view.querySelectorAll(".g-admin__switch a").map((link) => link.getAttribute("href")), ["#/administration", "#/administration/season"]);
+  assert.deepEqual(view.querySelectorAll(".g-admin__switch a").map((link) => link.getAttribute("href")),
+    ["#/administration", "#/administration/season", "#/administration/finals"]);
   assert.equal(view.querySelectorAll(".g-acoach__team").length, 3);
   assert.ok(view.querySelector("#acoach-login"));
 });

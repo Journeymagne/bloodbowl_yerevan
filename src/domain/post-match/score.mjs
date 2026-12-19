@@ -21,7 +21,7 @@
 import { SIDES, otherSide } from '../match/rules.mjs';
 import { matchPoints, seasonPoints, technicalPoints } from '../league-rules.mjs';
 import { sppCounterWeights } from '../roster/progression.mjs';
-import { effectiveInjury, mvpCount } from './rules.mjs';
+import { effectiveInjury, mvpCount, needsShootout, teamTouchdowns } from './rules.mjs';
 import { earnedCounters } from './statistics.mjs';
 import { MATCH_COUNTERS } from './events.mjs';
 
@@ -88,14 +88,14 @@ export function scoreMismatches(state) {
  */
 export function postPoints(state, name, kind) {
   const result = state.result;
-  if (kind === 'friendly' || !result) return { total: 0, parts: [] };
+  if (kind === 'friendly' || !result || (needsShootout({ kind, result }) && !state.shootout?.winner)) return { total: 0, parts: [] };
   if (result.mode === 'technical') {
     if (result.winner !== name) return { total: seasonPoints.loss, parts: [{ key: 'loss', points: seasonPoints.loss }] };
     const reason = result.reason ?? 'other', parts = [{ key: 'technical', points: seasonPoints.technicalWin }];
     if (reason === 'no_team') parts.push({ key: 'noTeam', points: seasonPoints.noTeamBonus });
     return { total: technicalPoints({ won: true, reason }), parts };
   }
-  const scored = result[name].touchdowns, conceded = result[otherSide(name)].touchdowns, casualties = result[name].casualties;
+  const scored = teamTouchdowns(state, name), conceded = teamTouchdowns(state, otherSide(name)), casualties = result[name].casualties;
   const outcome = scored > conceded ? 'win' : scored === conceded ? 'draw' : 'loss';
   const parts = [{ key: outcome, points: seasonPoints[outcome] }];
   if (outcome === 'win' && scored - conceded >= seasonPoints.bigWinMargin) parts.push({ key: 'bigWin', points: seasonPoints.bigWinBonus });

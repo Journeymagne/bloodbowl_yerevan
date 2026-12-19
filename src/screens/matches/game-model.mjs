@@ -87,6 +87,7 @@ function linksOf(game) {
   if (PREPARED.includes(game.preparationStatus)) links.push({ label: t("shell.match.prepare"), href: preMatchUrl(game) });
   const postMatch = game.postMatchStatus ?? "not_started";
   if (postMatch !== "not_started") links.push({ label: t("shell.match.postMatch"), href: postMatchUrl(game, postMatch === "completed" ? "review" : "") });
+  if (game.finalsId) links.push({ label: t("finals.title"), href: "#/finals/" + encodeURIComponent(game.finalsId) });
   return links;
 }
 
@@ -105,6 +106,7 @@ export function gamePageModel({ game, viewer }) {
   const waiting = Boolean(own) && game.resultStatus === "awaiting_confirmation";
   const closed = waiting && isGameClosedForPlayers(game);
   const other = own === "home" ? "away" : "home";
+  const field = Math.min(game.homeTouchdowns, game.awayTouchdowns);
   return {
     title: t("gamePage.title"),
     line: game.kind === "friendly" ? t("gamePage.friendly") : t("gamePage.round", { season: game.season?.name ?? "", round: game.roundNumber }),
@@ -114,6 +116,10 @@ export function gamePageModel({ game, viewer }) {
     cas: phase === "played" ? resultPair(game, "Casualties") : phase === "sent" ? sentCasualties(game, HOME_FIRST) : "",
     phase,
     chipTone: PHASE_TONES[phase],
+    shootout: game.shootout ? [
+      t("finals.field", { home: field, away: field }),
+      t("finals.shootout", { home: game.shootout.homeWins, away: game.shootout.awayWins }),
+    ].join(" · ") : "",
     technical: phase === "technical" ? t(`league.technical.${TECHNICAL_REASONS.includes(game.technicalReason) ? game.technicalReason : "other"}`) : "",
     confirm: waiting && !closed && game.viewerIsProposer === false,
     waitingFor: waiting && !closed && game.viewerIsProposer === true ? game[other]?.team?.name ?? "" : "",

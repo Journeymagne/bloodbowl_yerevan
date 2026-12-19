@@ -201,6 +201,8 @@ const PLAIN_ROUTES = new Map([
  * group that did not match is `""`.
  */
 const ID_ROUTES = [
+  [/^finals(?:\/([^/]+))?$/, "finals", "id"],
+  [/^administration\/finals(?:\/([^/]+))?$/, "adminFinals", "id"],
   [/^t\/([^/]+)$/, "team", "teamId"],
   [/^t\/([^/]+)\/team$/, "teamManage", "teamId"],
   [/^t\/([^/]+)\/settings$/, "teamSettings", "teamId"],
@@ -290,6 +292,7 @@ const SIGNED_IN_ROUTES = new Set([
   "adminUserProfile",
   "adminTeamEdit",
   "adminSeason",
+  "adminFinals",
   "adminTeamPlayer",
 ]);
 

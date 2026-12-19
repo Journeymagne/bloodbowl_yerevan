@@ -44,7 +44,7 @@ test("the SideNav: team block, items with icons, language and the footer line", 
   const team = fragment.querySelector("button.g-sidenav__team[data-team-switcher]");
   assert.equal(team.getAttribute("aria-haspopup"), "dialog");
   const links = fragment.querySelectorAll(".g-sidenav__link");
-  assert.deepEqual(links.map((link) => link.getAttribute("href")), ["#/t/t1", "#/t/t1/roster", "#/t/t1/matches", "#/ref", "/play", "#/settings"]);
+  assert.deepEqual(links.map((link) => link.getAttribute("href")), ["#/t/t1", "#/t/t1/roster", "#/t/t1/matches", "#/finals", "#/ref", "/play", "#/settings"]);
   assert.ok(links.every((link) => link.querySelector("svg.g-icon")));
   assert.equal(fragment.querySelector('.g-sidenav__link[aria-current="page"]').getAttribute("href"), "#/t/t1/roster");
   assert.ok(fragment.querySelector('.g-site-footer a[href="#/legal"]'));
@@ -314,8 +314,8 @@ test("the tab row has as much room after its last tab as the fade at its edge co
 test("every SideNav label sits in a span that may shrink and break, so a long word stays in its pill", () => {
   const fragment = mount(renderSideNav(coach(), { locale: "en" }));
   const links = fragment.querySelectorAll(".g-sidenav__link");
-  assert.deepEqual(links.map((link) => link.querySelector(".g-sidenav__label").textContent), ["Overview", "Roster", "Season", "Reference", "Play online · Demo", "Settings"]);
-  assert.deepEqual(links.map((link) => link.textContent), ["Overview", "Roster", "Season", "Reference", "Play online · Demo", "Settings"], "the span adds no words");
+  assert.deepEqual(links.map((link) => link.querySelector(".g-sidenav__label").textContent), ["Overview", "Roster", "Season", "Finals", "Reference", "Play online · Demo", "Settings"]);
+  assert.deepEqual(links.map((link) => link.textContent), ["Overview", "Roster", "Season", "Finals", "Reference", "Play online · Demo", "Settings"], "the span adds no words");
   assert.deepEqual(valuesOf(SIDE_CSS, ".g-sidenav__label", "min-width"), ["0"]);
   assert.deepEqual(valuesOf(SIDE_CSS, ".g-sidenav__label", "overflow-wrap"), ["anywhere"]);
   assert.deepEqual(valuesOf(SIDE_CSS, ".g-sidenav__label", "hyphens"), ["auto"]);

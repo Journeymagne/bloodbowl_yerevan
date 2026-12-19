@@ -22,7 +22,7 @@ import { gameUrl, postMatchUrl, teamUrl } from "../../core/routes.mjs";
 import { TECHNICAL_REASONS } from "../../domain/league-rules.mjs";
 import { otherSide } from "../../domain/match/rules.mjs";
 import { projectPostRoster } from "../../domain/post-match/roster.mjs";
-import { POST_STEPS, effectiveInjury, resultAgreed } from "../../domain/post-match/rules.mjs";
+import { POST_STEPS, effectiveInjury, resultAgreed, teamTouchdowns } from "../../domain/post-match/rules.mjs";
 import { earnedSpp } from "../../domain/post-match/statistics.mjs";
 import { sumMoney } from "../../domain/money.mjs";
 
@@ -33,7 +33,7 @@ export const POST_OPPONENT_STATES = Object.freeze(["same", "step", "agreed", "se
 export function scoreWords(post, viewerSide) {
   const result = post.result;
   if (!result) return "";
-  return `${result[viewerSide].touchdowns}–${result[otherSide(viewerSide)].touchdowns}`;
+  return `${teamTouchdowns(post, viewerSide)}–${teamTouchdowns(post, otherSide(viewerSide))}`;
 }
 
 /** «2–1» as the head says it: the home side's first. */
@@ -63,6 +63,9 @@ export function opponentState(post, sideName, step = POST_STEPS[Math.min(post[si
  * the score 0–2 · technical: the opponent could not field a team»; one sent before 12, with no reason, is the other kind.
  */
 function opponentOf(post, sideName, step) {
+  if (post.shootout && (step === "shootout" || (step === "result" && !post.shootout.winner))) {
+    return { state: "", done: Boolean(post.shootout.winner), text: "" };
+  }
   const state = opponentState(post, sideName, step);
   const other = post[otherSide(sideName)];
   const theirs = Math.min(other.stage, POST_STEPS.length - 1);
@@ -115,6 +118,8 @@ export function injuredIds(side) {
 /** A passed step in a few words for a desk's list (decision 2): «2–1 · confirmed», «+80k · fans 3 → 4», «+14 SPP · injuries: 1», «−20k», «safe +20k», «captain W. Brandt». */
 function summaryOf(key, { post, sideName, preview }) {
   const side = post[sideName];
+  if (key === "shootout") return `${post.shootout.homeWins}–${post.shootout.awayWins}`;
+  if (key === "result" && post.shootout) return `${post.result.home.touchdowns}–${post.result.away.touchdowns}`;
   if (key === "result") return resultAgreed(post) ? t("after.sum.result", { score: scoreWords(post, sideName) }) : t("after.sum.resultOpen");
   if (key === "fans") return t("after.sum.fans", { income: signedMoney(preview.income.total), from: side.baseRoster.dedicatedFans ?? 0, to: preview.roster.dedicatedFans });
   if (key === "players") return t("after.sum.players", { spp: `+${matchSpp(post, sideName)}`, count: injuredIds(side).length });
@@ -131,11 +136,12 @@ function summaryOf(key, { post, sideName, preview }) {
  * The steps as the side stands: done, the one on screen when earlier than the current, the current, later. The current
  * says «now», but «Score», which says «being entered» until both agree (DeskPostResult).
  */
-function stepsOf({ gameId, current, shown, ...read }) {
-  return POST_STEPS.map((key, index) => {
+function stepsOf({ gameId, current, shown, keys, ...read }) {
+  return keys.map((key, index) => {
     const state = index === current ? "current" : index > current ? "later" : index === shown ? "open" : "done";
     const summary = state === "current" ? (key === "result" ? summaryOf(key, read) : t("after.now")) : state === "later" ? "" : summaryOf(key, read);
-    return { key, label: t(`after.step.${key}`), state, summary, onScreen: index === shown, href: state === "later" ? null : postMatchUrl(gameId, key) };
+    const label = key === "shootout" ? t("shootout.step") : t(`after.step.${key}`);
+    return { key, label, state, summary, onScreen: index === shown, href: state === "later" ? null : postMatchUrl(gameId, key) };
   });
 }
 
@@ -143,11 +149,12 @@ function stepsOf({ gameId, current, shown, ...read }) {
  * The footer the frame draws until a step puts its own in its place: a link on to the next step once the side has
  * reached it, closed with why until then; none on the last.
  */
-function defaultFooter({ index, current, gameId }) {
-  const next = POST_STEPS[index + 1];
+function defaultFooter({ index, current, gameId, keys }) {
+  const next = keys[index + 1];
   if (!next) return { kind: "none", label: "", disabled: true, hint: "", quiet: null };
   const open = current > index;
-  return { kind: "next", label: t(`after.next.${next}`), href: postMatchUrl(gameId, next), disabled: !open,
+  const label = next === "shootout" ? t("shootout.next") : t(`after.next.${next}`);
+  return { kind: "next", label, href: postMatchUrl(gameId, next), disabled: !open,
     hint: open ? "" : t(index === 0 ? "after.waitAgree" : "after.wait"), quiet: null };
 }
 
@@ -187,10 +194,12 @@ export function postModel(payload, sideName, step, ui = {}) {
   const post = payload.postMatch;
   const data = ui.data ?? { skillGroups: [] };
   const gameId = payload.fixture.id;
-  const current = Math.min(post[sideName].stage, POST_STEPS.length - 1);
-  const asked = POST_STEPS.indexOf(step);
+  // Only this list has the extra step. The stored stage still means 1 = income, 2 = players, etc.
+  const keys = post.shootout ? ["result", "shootout", ...POST_STEPS.slice(1)] : POST_STEPS;
+  const current = Math.min(post[sideName].stage + (post.shootout ? 1 : 0), keys.length - 1);
+  const asked = keys.indexOf(step);
   const shown = Math.min(Math.max(0, asked === -1 ? current : asked), current);
-  const key = POST_STEPS[shown];
+  const key = keys[shown];
   const own = sideOf(post, sideName), other = sideOf(post, otherSide(sideName));
   const preview = previewOf(post, sideName, data);
   const isAdmin = Boolean(payload.isAdmin);
@@ -202,12 +211,12 @@ export function postModel(payload, sideName, step, ui = {}) {
   const refusal = ui.error || (preview.invalid ? errorText(preview.refusal) : "");
   return {
     gameId, teamId: own.teamId, isAdmin, sideName, sides: versus, step: key, stepIndex: shown, current,
-    steps: stepsOf({ gameId, current, shown, post, sideName, preview }), stepsLabel: t("after.steps"),
+    steps: stepsOf({ gameId, current, shown, post, sideName, preview, keys }), stepsLabel: t("after.steps"),
     title: t("after.title"), sub: t("after.sub", { match: words.phone, teams }),
     deskTitle: t("after.titleDesk", { match: words.desk }), deskSub: teams,
     back: backOf({ gameId, isAdmin, userId: ui.userId, own, other }),
     readonly: completed || own.confirmed || passed, readonlyWhy: "", error: refusal,
-    footer: defaultFooter({ index: shown, current, gameId }),
+    footer: defaultFooter({ index: shown, current, gameId, keys }), ownCoach: !isAdmin || own.userId === ui.userId,
     opponent: completed ? { state: "", done: true, text: "" } : opponentOf(post, sideName, key),
     post, own, other, preview, completed, confirmed: own.confirmed, agreed: resultAgreed(post), passed,
     rosterChanged: Boolean(payload.rosterChanged?.[sideName]), kind: payload.fixture.kind, matchLabel: words.phone, data,

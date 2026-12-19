@@ -45,8 +45,8 @@ export async function ensureActiveSeason() {
   return raced.rows[0];
 }
 
-export async function loadSeasonEntryRows(seasonId) {
-  const result = await pool.query(
+export async function loadSeasonEntryRows(seasonId, db = pool) {
+  const result = await db.query(
     `SELECT
        se.*,
        users.login AS user_login,
@@ -67,8 +67,8 @@ export async function loadSeasonEntryRows(seasonId) {
   return result.rows;
 }
 
-export async function loadSeasonRoundRows(seasonId) {
-  const result = await pool.query(
+export async function loadSeasonRoundRows(seasonId, db = pool) {
+  const result = await db.query(
     `SELECT * FROM season_rounds WHERE season_id = $1 ORDER BY round_number ASC`,
     [seasonId],
   );
@@ -76,13 +76,13 @@ export async function loadSeasonRoundRows(seasonId) {
 }
 
 // Where a pairing's post-match stands, as one column of a query over `table`: `not_started` when it has none.
-const postMatchStatus = (table) => `COALESCE((SELECT state->>'status' FROM match_post_games
+const postMatchStatus = (table) => `COALESCE((SELECT NULLIF(state->>'status','adjudicated') FROM match_post_games
        WHERE pairing_id = ${table}.id), 'not_started') AS post_match_status`;
 
 // The post-match's status too (stage 12): the admin's result sheet sends a pairing with an open
 // post-match to it instead of offering a result the server refuses (POST_RESULT_LOCKED).
-export async function loadSeasonPairingRows(seasonId) {
-  const result = await pool.query(
+export async function loadSeasonPairingRows(seasonId, db = pool) {
+  const result = await db.query(
     `SELECT season_pairings.*, season_rounds.round_number, season_rounds.status AS round_status,
        ${postMatchStatus("season_pairings")}
      FROM season_pairings
@@ -122,14 +122,14 @@ export async function loadUserGameRows(userId, pairingId = null, includeAll = fa
     params = [userId, pairingId];
   } else if (includeAll) {
     pairingFilter = `round_status = 'started' AND COALESCE(result_status,'pending') <> 'confirmed'
-      AND (match_kind='friendly' OR round_number=(SELECT MAX(latest_round.round_number)
+      AND (match_kind IN ('friendly','finals') OR round_number=(SELECT MAX(latest_round.round_number)
         FROM season_rounds latest_round WHERE latest_round.season_id=match_pairing_context.season_id
           AND latest_round.status='started'))`;
     params = [];
   }
   const result = await pool.query(
     `SELECT match_pairing_context.*, ${postMatchStatus("match_pairing_context")} FROM match_pairing_context
-     WHERE ${pairingFilter}
+     WHERE (${pairingFilter}) AND (match_kind <> 'finals' OR (round_status <> 'draft' AND away_entry_id IS NOT NULL))
      ORDER BY COALESCE(season_created_at,created_at) DESC, round_number DESC NULLS LAST, table_number ASC`,
     params,
   );

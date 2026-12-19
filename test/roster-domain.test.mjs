@@ -476,7 +476,7 @@ test("a price at a rank is one function: the league's table, rank by rank, and n
     assert.equal(advancementCostAt(index, type), 0, `${index} ${type}: off the table`);
   }
   // The content's table (Team Management, «Advancement Costs»): rank by rank, Primary, Secondary and Stat in SPP.
-  const content = await source("content/Gata/Rules/3. Team Management.md");
+  const content = (await source("content/Gata/Rules/3. Team Management.md")).replaceAll("\r\n", "\n");
   const start = content.indexOf("No\n\nRank\n\nPrimary\n\nSecondary\n\nStat\n\n");
   assert.ok(start >= 0, "the content's table was found");
   const cells = content.slice(start, content.indexOf("\nd8\n", start)).split("\n").filter(Boolean).slice(5);

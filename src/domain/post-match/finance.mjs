@@ -1,4 +1,4 @@
-import { postOutcome, postDie, postCount, postError } from './rules.mjs';
+import { postOutcome, postDie, postCount, postError, teamTouchdowns } from './rules.mjs';
 import { fanFactorBonus } from './statistics.mjs';
 import { isMoneyAmount, sumMoney } from '../money.mjs';
 
@@ -14,7 +14,7 @@ export function postIncome(state, name) {
   } else if (!(result.mode === 'conceded' && outcome === 'loss')) {
     income.attendance = ['home', 'away'].reduce((sum, key) => sum + Number(state[key].snapshot.fanFactor || 0) + fanFactorBonus(state[key]), 0);
     income.attendanceIncome = income.attendance * (result.mode === 'conceded' ? 10 : 5);
-    income.touchdownsIncome = result[name].touchdowns * 10;
+    income.touchdownsIncome = teamTouchdowns(state, name) * 10;
     income.nonStallingIncome = result.mode !== 'conceded' && !side.stalling ? 10 : 0;
     income.paintingIncome = side.painted ? PAINTING_BONUS : 0;
   }

@@ -209,6 +209,80 @@ it("a post-match that cannot be read says why, with «Read again»", async () =>
   releaseCurrentScreen();
 });
 
+it("a Finals tie opens the shootout, waits for each die, and keeps the record on Score and Summary", async () => {
+  const over = { fixture: { id: "g1", kind: "finals", roundNumber: 1 } };
+  const post = { ...begin({ events: {} }), kind: "finals" };
+  const tied = scored(post, { home: [0, 0], away: [0, 0], events: {} });
+  await visit(post, { step: "result", over });
+  assert.ok(view.textContent.includes(t("shootout.rules")));
+  api.reply(WRITE, 200, payload(tied, over));
+  await pressCta();
+  assert.equal(location.hash, postMatchUrl("g1", "shootout"));
+  // A coach returning by the general checklist link also sees the last pair after the poll.
+  const cross = await visit(tied, { over });
+  assert.equal(view.querySelector('[aria-current="step"]').getAttribute("href"), postMatchUrl("g1", "shootout"));
+  assert.equal(view.querySelectorAll(".g-prep__dot").length, 8);
+  const die = (n) => view.querySelector(`[data-shootout-face="${n}"]`);
+  assert.ok(die(4));
+  yes = false;
+  await press(die(4));
+  assert.equal(writes().length, 0);
+  yes = true;
+  const table = (attempt, roll) => ({ type: "shootout", via: "table", attempt, roll });
+  const waiting = act(tied, "home", table(1, 4), {});
+  api.reply(WRITE, 200, payload(waiting, over));
+  await press(die(4));
+  assert.deepEqual(writes()[0].body, { revision: tied.revision, side: "home", action: table(1, 4) });
+  assert.equal(die(4), null);
+  assert.ok(view.textContent.includes(t("shootout.wait")));
+  const again = act(waiting, "away", table(1, 4), {});
+  api.reply(READ, 200, payload(again, over));
+  await tick();
+  cross(false);
+  assert.ok(view.textContent.includes(t("shootout.tie")));
+  const rolled = act(again, "home", table(2, 6), {});
+  api.reply(WRITE, 200, payload(rolled, over));
+  await pressCta();
+  assert.deepEqual(writes()[1].body.action, { type: "shootout", via: "site", attempt: 2 });
+  let won = act(rolled, "away", table(2, 1), {});
+  for (let i = 3; i <= 5; i++) won = act(act(won, "home", table(i, 6), {}), "away", table(i, 1), {});
+  api.reply(READ, 200, payload(won, over));
+  await tick();
+  assert.equal(cta().getAttribute("href"), postMatchUrl("g1", "fans"));
+  assert.ok(view.textContent.includes(t("shootout.final")));
+  assert.equal(view.querySelector('[data-prep-action="reopen"]'), null);
+  const review = reach(won, { home: 6, away: 6 }, { events: {} });
+  for (const step of ["result", "review"]) {
+    await visit(review, { step, over });
+    assert.equal(view.querySelector('[data-prep-action="unlock-result"]'), null);
+    assert.equal(view.querySelector(".g-after__alert"), null);
+    for (const words of ["0–0", "4–0", "1–0", t("shootout.field"), t("shootout.final")]) assert.ok(view.textContent.includes(words), words);
+    assertCspSafe(view);
+  }
+});
+
+it("a coach can correct a Finals draw only until the first die, including the opponent’s hidden roll", async () => {
+  const over = { fixture: { id: "g1", kind: "finals", roundNumber: 1 } };
+  const tied = scored({ ...begin(), kind: "finals" }, { home: [1, 0], away: [1, 0], by: "away" });
+  await visit(tied, { step: "result", over });
+  assert.equal(cta().getAttribute("href"), postMatchUrl("g1", "shootout"));
+  await press(view.querySelector('[data-prep-action="unlock-result"]'));
+  assert.ok(cta().hasAttribute("disabled"));
+  assert.equal(cta().getAttribute("data-prep-action"), "result");
+  const pending = act(tied, "away", { type: "shootout", attempt: 1, via: "table", roll: 6 });
+  pending.shootout.pending.away = true;
+  api.reply(READ, 200, payload(pending, over));
+  await tick();
+  assert.equal(view.querySelector('[data-prep-action="unlock-result"]'), null);
+  assert.ok(view.querySelector('[data-score-key="own:touchdowns"] [data-score-step="1"]').hasAttribute("disabled"));
+  await visit(pending, { step: "shootout", over });
+  assert.ok(view.textContent.includes(t("shootout.hidden")));
+  await visit(pending, { step: "shootout", over: { ...over, isAdmin: true }, user: { id: "observer" } });
+  assert.equal(view.querySelector("[data-shootout-face]"), null);
+  assert.ok(cta().hasAttribute("disabled"));
+  assert.ok(view.textContent.includes(t("shootout.coach")));
+});
+
 it("the score is sent with the revision and the side; the answer is drawn", async () => {
   const post = begin();
   await visit(post, { step: "result" });
