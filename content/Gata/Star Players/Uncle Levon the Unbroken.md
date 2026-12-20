@@ -9,7 +9,7 @@ tags:
 
 | MA | ST | AG | PA | AR | Cost | Skills | Keywords |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 6 | 3 | 3+ | 5+ | 9+ | 270k | [[Block]], [[Frenzy]], [[Jump Up]], [[Mighty Blow]], [[Brawler]], [[Horns]], [[Break Tackle]], [[Sure Hands]], [[Claws]], [[Pro]], [[Guard]], [[Two Heads]], [[Loner (4+)]] | Human, Blitzer |
+| 6 | 5 | 3+ | 5+ | 9+ | 270k | [[Block]], [[Frenzy]], [[Jump Up]], [[Mighty Blow]], [[Brawler]], [[Horns]], [[Break Tackle]], [[Sure Hands]], [[Claws]], [[Pro]], [[Guard]], [[Two Heads]], [[Loner (4+)]] | Human, Blitzer |
 
 **Special Ability:** **Small Falk Hero**
 

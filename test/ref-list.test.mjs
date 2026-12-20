@@ -75,7 +75,7 @@ test("teams, star players and inducements are rows that say what tells them apar
   assert.equal(view.querySelectorAll("a.g-list-row").length, 37);
   assert.match(view.querySelector('a.g-list-row[href="#/teams/human"] .g-list-row__desc').textContent, /^Tier \d · Core$/);
   renderRefSection("star-players");
-  assert.equal(view.querySelectorAll("a.g-list-row").length, 81);
+  assert.equal(view.querySelectorAll("a.g-list-row").length, 84);
   assert.match(view.querySelector('a.g-list-row[href="#/rotten-rick-bupkeis"] .g-list-row__desc').textContent, /^95K · Sylvanian Spotlight$/);
 });
 
@@ -293,7 +293,11 @@ test("a team narrows by name, and the list of teams, stars and inducements all a
   type("#ref-list-query", "rotten");
   assert.deepEqual(view.querySelectorAll("a.g-list-row").map((row) => row.getAttribute("href")), ["#/rotten-rick-bupkeis"]);
   type("#ref-list-query", "Hall of Fame");
-  assert.equal(view.querySelectorAll("a.g-list-row").length, 6);
+  assert.equal(view.querySelectorAll("a.g-list-row").length, 9);
+  for (const [name, slug] of [["The Third Hand", "morsh-hooktail"], ["The Well-Fed", "chug-punch-for-lunch"], ["The Sovereign", "baron-andrei-von-arshaval"]]) {
+    type("#ref-list-query", name);
+    assert.deepEqual(view.querySelectorAll("a.g-list-row").map(row => row.getAttribute("href")), [`#/${slug}`]);
+  }
   for (const name of ["Marivanna", "Divinor Verdant"]) {
     type("#ref-list-query", name);
     assert.deepEqual(view.querySelectorAll("a.g-list-row").map((row) => row.getAttribute("href")), ["#/hateful-duo"]);

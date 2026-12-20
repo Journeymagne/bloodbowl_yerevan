@@ -168,22 +168,32 @@ for (const locale of ["en", "ru"]) {
     const side = { roster: {}, reference: data.teams.find(team => team.slug === "teams/wood-elves") };
     const stars = matchCatalog(side, data).filter(item => item.star?.tags.includes("Hall of Fame"));
     assert.deepEqual(Object.fromEntries(stars.map(item => [item.slug, item.cost])), {
+      "baron-andrei-von-arshaval": 205, "chug-punch-for-lunch": 215,
       "finubar-the-ballfarer": 290, "goblin-sanya": 125, "hateful-duo": 345, krane: 260,
-      "uncle-levon-the-unbroken": 270, "valkyrie-8": 250,
+      "morsh-hooktail": 295, "uncle-levon-the-unbroken": 270, "valkyrie-8": 250,
     });
     const profiles = stars.flatMap(starProfiles);
-    assert.equal(profiles.length, 7);
+    assert.equal(profiles.length, 10);
     assert.ok(profiles.every(player => player.skills.includes("Loner (4+)")));
     assert.equal(profiles.find(player => player.name === "Krane").stats.st, "5");
-    assert.equal(profiles.find(player => player.name === "Uncle Levon the Unbroken").stats.ar, "9+");
+    const stats = slug => profiles.find(player => player.slug === slug).stats;
+    assert.deepEqual(stats("uncle-levon-the-unbroken"), { ma: "6", st: "5", ag: "3+", pa: "5+", ar: "9+" });
+    assert.deepEqual(stats("morsh-hooktail"), { ma: "8", st: "3", ag: "3+", pa: "4+", ar: "9+" });
+    assert.deepEqual(stats("chug-punch-for-lunch"), { ma: "4", st: "5", ag: "5+", pa: "5+", ar: "10+" });
+    assert.deepEqual(stats("baron-andrei-von-arshaval"), { ma: "6", st: "3", ag: "3+", pa: "2+", ar: "9+" });
     assert.ok(profiles.find(player => player.name === "Valkyrie 8").skills.includes("Dodge"));
-    const available = selectedLeague => stars.filter(item => catalogAccess(item, { ...side, roster: { selectedLeague } })).map(item => item.slug);
-    assert.deepEqual(available("Elven Kingdoms League"), ["finubar-the-ballfarer", "hateful-duo"]);
-    assert.deepEqual(available("Woodland League"), ["hateful-duo"]);
-    assert.deepEqual(available("Badlands Brawl"), ["krane"]);
-    for (const league of ["Old World Classic", "Chaos Clash"]) {
-      assert.deepEqual(available(league), ["uncle-levon-the-unbroken", "valkyrie-8"]);
-    }
+    const available = (team, selectedLeague) => {
+      const reference = data.teams.find(page => page.slug === `teams/${team}`);
+      return stars.filter(item => catalogAccess(item, { reference, roster: { selectedLeague } })).map(item => item.slug);
+    };
+    const baron = "baron-andrei-von-arshaval";
+    assert.deepEqual(available("wood-elves", "Elven Kingdoms League"), [baron, "finubar-the-ballfarer", "hateful-duo"]);
+    assert.deepEqual(available("wood-elves", "Woodland League"), [baron, "hateful-duo"]);
+    assert.deepEqual(available("dark-elf"), ["finubar-the-ballfarer", "hateful-duo"]);
+    assert.deepEqual(available("orc"), ["chug-punch-for-lunch", "krane"]);
+    assert.deepEqual(available("skaven"), ["chug-punch-for-lunch", "morsh-hooktail"]);
+    assert.deepEqual(available("human"), [baron, "uncle-levon-the-unbroken", "valkyrie-8"]);
+    assert.deepEqual(available("khorne"), ["uncle-levon-the-unbroken", "valkyrie-8"]);
     const sanya = stars.find(item => item.slug === "goblin-sanya");
     assert.deepEqual(data.teams.filter(reference => catalogAccess(sanya, { reference, roster: {} })).map(team => team.title),
       ["Black Orc", "Dwarf", "Goblin", "Necromantic Horror", "Shambling Undead", "Snotling", "Tomb Kings", "Underworld Denizens", "Vampire"]);
