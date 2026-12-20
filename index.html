@@ -7,22 +7,16 @@
     <link rel="icon" href="assets/brand/favicon.ico" sizes="any">
     <link rel="icon" type="image/png" sizes="32x32" href="assets/brand/favicon-32.png">
     <link rel="apple-touch-icon" href="assets/brand/apple-touch-icon.png">
+    <!-- League preloads -->
     <!-- Runs before the stylesheet paints, so a chosen light theme never flashes dark. -->
     <script src="src/theme-boot.js?v=gata-63"></script>
-    <!-- The faces the first screen paints with: body text, labels and tabs, the team's name in the header (600), headings. -->
-    <link rel="preload" as="font" type="font/woff2" href="assets/fonts/ui/golos-text-cyrillic-400-normal.woff2" crossorigin>
-    <link rel="preload" as="font" type="font/woff2" href="assets/fonts/ui/golos-text-cyrillic-600-normal.woff2" crossorigin>
+    <!-- Preload only the shared body face. unicode-range selects the other subsets. -->
     <link rel="preload" as="font" type="font/woff2" href="assets/fonts/ui/golos-text-latin-400-normal.woff2" crossorigin>
-    <link rel="preload" as="font" type="font/woff2" href="assets/fonts/ui/golos-text-latin-600-normal.woff2" crossorigin>
-    <link rel="preload" as="font" type="font/woff2" href="assets/fonts/ui/oswald-cyrillic-600-normal.woff2" crossorigin>
-    <link rel="preload" as="font" type="font/woff2" href="assets/fonts/ui/oswald-latin-600-normal.woff2" crossorigin>
-    <link rel="preload" as="font" type="font/woff2" href="assets/fonts/ui/oswald-cyrillic-700-normal.woff2" crossorigin>
-    <link rel="preload" as="font" type="font/woff2" href="assets/fonts/ui/oswald-latin-700-normal.woff2" crossorigin>
     <link rel="stylesheet" href="assets/fonts/ui/fonts.css?v=gata-63">
     <!-- A plain stylesheet link, not preload plus an onload swap: that swap was
          inline JavaScript, and the Content-Security-Policy no longer allows any
          (step 17.5). Render-blocking CSS also cannot flash unstyled content. -->
-    <link rel="stylesheet" href="src/styles.css?v=gata-63">
+    <link rel="stylesheet" href="src/styles.css?v=gata-63" fetchpriority="high">
   </head>
   <body>
     <!-- First tab stop: the header's tabs or the SideNav's items stand between
@@ -37,12 +31,15 @@
       breakpoints are src/shell/frame.css's.
     -->
     <div class="g-frame" id="app-frame" data-shell="guest">
-      <aside class="g-sidenav" id="side-nav" aria-label="Navigation" data-i18n-aria-label="nav.navigationAria"></aside>
+      <aside class="g-sidenav" id="side-nav" aria-label="Navigation" data-i18n-aria-label="nav.navigationAria"><span class="g-boot-brand">Gata League</span></aside>
       <div class="g-frame__main">
-        <header class="g-appbar" id="app-header"></header>
+        <header class="g-appbar" id="app-header"><span class="g-boot-brand">Gata League</span></header>
         <main class="g-main" id="app-main">
           <section id="app-view" tabindex="-1">
-            <p class="g-loading" role="status">Loading reference...</p>
+            <div class="g-placeholder" role="status" aria-busy="true">
+              <span class="g-sr-only" lang="en">Loading…</span>
+              <span class="g-sr-only" lang="ru">Загрузка…</span>
+            </div>
           </section>
         </main>
       </div>

@@ -119,25 +119,30 @@ let newestRead = null;
  * while it asks; the read that follows it is then the one that counts, and
  * this one hands its caller that read's answer.
  *
+ * @param {Promise<void>} [ready] the first screen needs both the dictionaries and the reference
  * @returns {Promise<"guest"|"signed-in"|"offline">} "offline" is any failure
  *   but a 401: the token stays for the next load, and no one is signed in now
  */
-export function loadSession() {
-  newestRead = readSession(++reads);
+export function loadSession(ready) {
+  newestRead = readSession(++reads, ready);
   return newestRead;
 }
 
-async function readSession(read) {
+async function readSession(read, ready) {
   let status = "guest";
   coachLeft(state.auth.currentUser);
   state.auth.currentUser = null;
   failure = null;
   const token = authToken();
   rememberSessionToken(token);
-  let answers = null;
+  // Start both account requests immediately. Render the first session only when
+  // the reference and translations are ready, including for a guest.
+  const request = token ? Promise.allSettled([apiRequest("/api/auth/me"), apiRequest("/api/teams")]) : null;
+  if (ready) await ready;
+  const answers = request && await request;
+  if (read !== reads) return newestRead;
+  if (ready && token !== authToken()) return loadSession();
   if (token) {
-    answers = await Promise.allSettled([apiRequest("/api/auth/me"), apiRequest("/api/teams")]);
-    if (read !== reads) return newestRead;
     status = statusOf(...answers);
     if (status === "offline") failure = answers.find((answer) => answer.status === "rejected")?.reason ?? null;
     if (status === "guest") {

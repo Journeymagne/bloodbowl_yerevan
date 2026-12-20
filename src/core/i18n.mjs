@@ -71,7 +71,7 @@ export async function loadTranslations(version, fetchFn = fetch) {
  * 11.1; this is the same fix on the other fetch that boots the app.
  */
 async function loadDictionary(name, version, fetchFn) {
-  const response = await fetchFn(`src/i18n/${name}.json?v=${version}`);
+  const response = await fetchFn(`src/i18n/${name}.json?v=${typeof version === "string" ? version : version?.[name] ?? "dev"}`);
   if (!response.ok) throw new Error(`Translations for "${name}" are missing (${response.status}).`);
   return response.json();
 }

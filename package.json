@@ -41,6 +41,8 @@
     "screens:diff": "node scripts/screenshots-diff.mjs"
   },
   "dependencies": {
-    "pg": "^8.13.1"
+    "esbuild": "0.28.2",
+    "pg": "^8.13.1",
+    "rollup": "4.71.1"
   }
 }

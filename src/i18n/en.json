@@ -323,6 +323,7 @@
   "error.TEAM_IN_FRIENDLY_GAMES": "This team belongs to a friendly pairing and cannot be deleted.",
   "error.USER_IN_FRIENDLY_GAMES": "This coach belongs to friendly pairings and cannot be deleted.",
   "error.USER_IN_SEASON": "This coach has a team with a season history and cannot be deleted.",
+  "app.screenLoadError": "Could not open this page. Reload to try again.",
   "app.dataLoadError": "Could not load site data.",
   "nav.inducements": "Inducements",
   "nav.skills": "Skills",

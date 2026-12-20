@@ -15,11 +15,8 @@ import { preferredEncoding, writeResponse } from "./responses.mjs";
 /**
  * Where the files a browser asks for actually come from.
  *
- * `npm run build` writes dist/: minified CSS, and — since the module-version
- * fix — every import inside it carrying `?v=<release>`, which is what lets a
- * module be cached for a year and still change on a deploy. Serving the repo
- * root instead means serving unstamped modules under `max-age=86400`, so a
- * coach who visited yesterday runs today's app.js against yesterday's screens.
+ * The league entry and screen chunks have content hashes in their filenames.
+ * Styles, data and unbundled scripts carry versions in the query string.
  *
  * The deploy builds before it restarts, so dist/ is current when it exists.
  * When it does not — a checkout that has not been built — the repo root still
@@ -64,7 +61,7 @@ export function cacheControlForStatic(url, fullPath) {
   // Unversioned, so they must follow a deploy at once; they are small and
   // fetched only while maintenance is on.
   if (pathname.startsWith("/public/maintenance/")) return "no-cache";
-  if (url.searchParams.has("v") || pathname.startsWith("/assets/")) {
+  if (url.searchParams.has("v") || pathname.startsWith("/assets/") || pathname.startsWith("/src/chunks/")) {
     return "public, max-age=31536000, immutable";
   }
   if (pathname.startsWith("/public/data") || pathname.startsWith("/src/i18n/")) {

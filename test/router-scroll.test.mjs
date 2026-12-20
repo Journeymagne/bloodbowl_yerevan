@@ -50,11 +50,26 @@ function coach() {
 async function go(hash) {
   globalThis.location.hash = hash;
   const before = scrolls.length;
-  renderRoute();
+  const rendered = renderRoute();
   const own = scrolls.slice(before);
+  await rendered;
   await settle();
   return own;
 }
+
+test("a late screen import cannot replace the page opened right after it", async () => {
+  const { view } = await import("../src/core/view.mjs");
+  coach();
+  location.hash = "#/casualties";
+  const first = renderRoute();
+  location.hash = "#/ref";
+  await renderRoute();
+  const current = view.querySelector("h1");
+  assert.ok(current);
+  await first;
+  assert.equal(view.querySelector("h1"), current);
+  releaseCurrentScreen();
+});
 
 test("another route starts at the top; the same route drawn again keeps its place", async () => {
   coach();

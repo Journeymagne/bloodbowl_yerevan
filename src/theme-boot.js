@@ -50,6 +50,20 @@
         return null;
       }
     };
+    const root = document.documentElement;
+    const saved = attempt(() => localStorage.getItem("gata-league-locale"));
+    const languages = globalThis.navigator?.languages ?? [globalThis.navigator?.language];
+    const russian = languages.some(language => /^ru/i.test(language));
+    root.lang = saved === "ru" || saved === "en" ? saved : russian ? "ru" : "en";
+    const version = root.lang === "ru" ? root.dataset.refRu : root.dataset.refEn;
+    if (version && !location.pathname.endsWith("/local-preview.html")) {
+      const link = document.createElement("link");
+      link.rel = "preload";
+      link.as = "fetch";
+      link.crossOrigin = "anonymous";
+      link.href = "public/data." + root.lang + ".json?v=" + version;
+      document.head.append(link);
+    }
     const paletteText = attempt(() => localStorage.getItem("gata-league-palette"));
     const legacyTheme = attempt(() => localStorage.getItem("gata-league-theme"));
     const prefersDark = attempt(() => window.matchMedia("(prefers-color-scheme: dark)").matches) === true;
@@ -74,8 +88,7 @@
     }
 
     // Both, back to back, once both are known.
-    const root = document.documentElement.dataset;
-    root.mode = mode;
-    root.palette = key;
+    root.dataset.mode = mode;
+    root.dataset.palette = key;
   } catch (_error) {}
 })();

@@ -323,6 +323,7 @@
   "error.TEAM_IN_FRIENDLY_GAMES": "Команда участвует в товарищеской паре; удалить её нельзя.",
   "error.USER_IN_FRIENDLY_GAMES": "Тренер участвует в товарищеских парах; удалить его нельзя.",
   "error.USER_IN_SEASON": "У тренера есть команда с историей в сезоне: удалить нельзя.",
+  "app.screenLoadError": "Не удалось открыть страницу. Обновите её, чтобы попробовать снова.",
   "app.dataLoadError": "Не удалось загрузить данные сайта.",
   "nav.inducements": "Inducements",
   "nav.skills": "Skills",

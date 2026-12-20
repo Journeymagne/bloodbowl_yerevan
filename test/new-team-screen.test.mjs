@@ -424,7 +424,9 @@ test("a guest on #/teams/new signs in first, and comes back to «My teams» with
     api.reply("GET /api/teams", 200, { teams });
     state.auth.currentUser = null;
     globalThis.location = address("#/teams/new");
-    routes = { "#/teams/new": renderRoute, "#/teams": renderRoute };
+    let rendered;
+    const navigate = () => { rendered = renderRoute(); };
+    routes = { "#/teams/new": navigate, "#/teams": navigate };
     renderRoute();
     assert.deepEqual(location.replaced, ["#/login"], "a guest signs in first, the address remembered");
     // Signed in on the sign-in screen: the session's change draws the route again (src/app.js), which goes back where it was sent from.
@@ -432,9 +434,11 @@ test("a guest on #/teams/new signs in first, and comes back to «My teams» with
     renderRoute();
     assert.deepEqual(location.replaced, ["#/login", "#/teams/new"]);
     hashChanged();
+    await rendered;
     assert.deepEqual(location.replaced, ["#/login", "#/teams/new", "#/teams"], "no build: «My teams»");
     assert.equal(isOpen(), false);
     hashChanged();
+    await rendered;
     assert.equal(view.querySelector("h1").textContent, "My teams");
     assert.ok(sheet()?.matches(":modal"), "with the sheet open over it");
     assert.ok(document.activeElement === field());

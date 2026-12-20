@@ -25,31 +25,58 @@ import { loadMyTeams } from "../data/teams.mjs";
 import { renderGuestHome } from "../screens/home/guest.mjs";
 import { renderLogin } from "../screens/auth/login.mjs";
 import { renderNoTeam } from "../screens/team/empty.mjs";
-import { renderTeamOverview } from "../screens/team/overview.mjs";
-import { renderTeamManage } from "../screens/team/manage/index.mjs";
-import { renderTeamRoster } from "../screens/team/roster/index.mjs";
-import { renderTeamPlayer } from "../screens/team/player/index.mjs";
-import { renderSettings } from "../screens/settings/index.mjs";
-import { renderOverviewArticle, renderReferencePage } from "../screens/ref/article.mjs";
-import { renderRef } from "../screens/ref/index.mjs";
-import { renderRefSection } from "../screens/ref/list.mjs";
-import { renderTeams } from "../screens/teams/index.mjs";
-import { renderNewTeam } from "../screens/teams/new.mjs";
-import { renderSeasons } from "../screens/seasons/index.mjs";
-import { renderFinals } from "../screens/finals/index.mjs";
-import { renderSeasonRoute } from "../screens/season/league.mjs";
-import { renderTeamChallenges } from "../screens/matches/challenges.mjs";
-import { renderTeamMatches } from "../screens/matches/index.mjs";
-import { renderPreMatch } from "../screens/matches/prep.mjs";
-import { renderGame } from "../screens/matches/game.mjs";
-import { renderPostMatch } from "../screens/matches/post.mjs";
-import { renderAdminCoaches } from "../screens/admin/coaches.mjs";
-import { renderAdminCoach } from "../screens/admin/coach.mjs";
-import { renderAdminSeason } from "../screens/admin/season.mjs";
-import { renderAdminTeam } from "../screens/admin/team.mjs";
-import { renderCoachProfile } from "../screens/coaches/profile.mjs";
-import { renderCoachTeam } from "../screens/coaches/team.mjs";
 import { refreshShell } from "../shell/shell.mjs";
+import { renderCallout } from "../ui/callout.mjs";
+
+const renderTeamOverview = lazyScreen(() => import("../screens/team/overview.mjs").then(m => m.renderTeamOverview));
+const renderTeamManage = lazyScreen(() => import("../screens/team/manage/index.mjs").then(m => m.renderTeamManage));
+const renderTeamRoster = lazyScreen(() => import("../screens/team/roster/index.mjs").then(m => m.renderTeamRoster));
+const renderTeamPlayer = lazyScreen(() => import("../screens/team/player/index.mjs").then(m => m.renderTeamPlayer));
+const renderSettings = lazyScreen(() => import("../screens/settings/index.mjs").then(m => m.renderSettings));
+const renderOverviewArticle = lazyScreen(() => import("../screens/ref/article.mjs").then(m => m.renderOverviewArticle));
+const renderReferencePage = lazyScreen(() => import("../screens/ref/article.mjs").then(m => m.renderReferencePage));
+const renderRef = lazyScreen(() => import("../screens/ref/index.mjs").then(m => m.renderRef));
+const renderRefSection = lazyScreen(() => import("../screens/ref/list.mjs").then(m => m.renderRefSection));
+const renderTeams = lazyScreen(() => import("../screens/teams/index.mjs").then(m => m.renderTeams));
+const renderNewTeam = lazyScreen(() => import("../screens/teams/new.mjs").then(m => m.renderNewTeam));
+const renderSeasons = lazyScreen(() => import("../screens/seasons/index.mjs").then(m => m.renderSeasons));
+const renderFinals = lazyScreen(() => import("../screens/finals/index.mjs").then(m => m.renderFinals));
+const renderSeasonRoute = lazyScreen(() => import("../screens/season/league.mjs").then(m => m.renderSeasonRoute));
+const renderTeamChallenges = lazyScreen(() => import("../screens/matches/challenges.mjs").then(m => m.renderTeamChallenges));
+const renderTeamMatches = lazyScreen(() => import("../screens/matches/index.mjs").then(m => m.renderTeamMatches));
+const renderPreMatch = lazyScreen(() => import("../screens/matches/prep.mjs").then(m => m.renderPreMatch));
+const renderGame = lazyScreen(() => import("../screens/matches/game.mjs").then(m => m.renderGame));
+const renderPostMatch = lazyScreen(() => import("../screens/matches/post.mjs").then(m => m.renderPostMatch));
+const renderAdminCoaches = lazyScreen(() => import("../screens/admin/coaches.mjs").then(m => m.renderAdminCoaches));
+const renderAdminCoach = lazyScreen(() => import("../screens/admin/coach.mjs").then(m => m.renderAdminCoach));
+const renderAdminSeason = lazyScreen(() => import("../screens/admin/season.mjs").then(m => m.renderAdminSeason));
+const renderAdminTeam = lazyScreen(() => import("../screens/admin/team.mjs").then(m => m.renderAdminTeam));
+const renderCoachProfile = lazyScreen(() => import("../screens/coaches/profile.mjs").then(m => m.renderCoachProfile));
+const renderCoachTeam = lazyScreen(() => import("../screens/coaches/team.mjs").then(m => m.renderCoachTeam));
+
+// A route may change while its code is in flight. Only its own ticket can update the view.
+function lazyScreen(load) {
+  let draw;
+  return async (...args) => {
+    if (draw) return draw(...args);
+    const current = ticket;
+    const hash = location.hash;
+    const active = () => current === ticket && hash === location.hash;
+    const pending = setTimeout(() => {
+      if (active()) view.innerHTML = '<div class="g-placeholder" role="status" aria-busy="true"></div>';
+    }, 120);
+    try {
+      draw = await load();
+    } catch (error) {
+      console.error(error);
+      if (active()) view.innerHTML = renderCallout({ tone: "danger", title: t("app.screenLoadError") });
+      return;
+    } finally {
+      clearTimeout(pending);
+    }
+    if (active()) return draw(...args);
+  };
+}
 
 /**
  * A coach's `#/` with no team active (one with a team active never gets here: resolveRedirect sends

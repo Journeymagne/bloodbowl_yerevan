@@ -64,7 +64,7 @@ export function expandCollections(data) {
 /**
  * @param {string} locale
  * @param {object} options
- * @param {string} options.version cache-busting token from index.html
+ * @param {string|Record<string, string>} options.version cache-busting token from index.html
  * @param {typeof fetch} [options.fetchFn]
  * @param {object} [options.inlineData] preloaded locales, keyed by locale
  */
@@ -78,7 +78,7 @@ export async function loadReferenceData(locale, { version, fetchFn = fetch, inli
     return expanded;
   }
 
-  const response = await fetchFn(`public/data.${locale}.json?v=${version}`);
+  const response = await fetchFn(`public/data.${locale}.json?v=${typeof version === "string" ? version : version?.[locale] ?? "dev"}`);
   if (!response.ok) {
     // Without this a 404 fed an HTML error page to JSON.parse and the app
     // reported a parse error instead of a missing file.

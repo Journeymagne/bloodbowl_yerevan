@@ -20,6 +20,7 @@ test("the maintenance page's files are revalidated on every load", () => {
 });
 
 test("the rest keeps the caching it had", () => {
+  assert.equal(cacheFor("/src/chunks/shared-h8jCyjFD.js"), "public, max-age=31536000, immutable");
   assert.equal(cacheFor("/"), "no-cache");
   assert.equal(cacheFor("/index.html"), "no-cache");
   assert.equal(cacheFor("/src/app.js?v=2.1.0"), "public, max-age=31536000, immutable");

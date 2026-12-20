@@ -305,10 +305,10 @@ test("the frame pads the view as the prototypes' main: 16 16 28 on a phone, 24 3
 });
 
 // Stage 13, Task 3: the first tab stop and the page's first line were 2.x's (.skip-link, .loading), drawn by its tables.
-test("the skip link and the loading line are 3.0's, drawn by the frame", () => {
+test("the skip link precedes the accessible loading placeholder", () => {
   const html = read("index.html");
   assert.match(html, /<button class="g-skip" type="button" data-skip-to-content data-i18n="a11y\.skipToContent">/);
-  assert.match(html, /<section id="app-view" tabindex="-1">\s*<p class="g-loading" role="status">/);
+  assert.match(html, /<section id="app-view" tabindex="-1">\s*<div class="g-placeholder" role="status" aria-busy="true">/);
   const css = "src/shell/frame.css";
   assert.ok(Number.parseInt(valuesOf(css, ".g-skip", "top")[0], 10) <= -44, "out of sight until it has the focus");
   assert.deepEqual(valuesOf(css, ".g-skip:focus", "top"), ["8px"], "then at the top of the page");
@@ -367,7 +367,7 @@ test("a page that reaches past the view's padding takes back the frame's figures
 });
 
 test("every frame class the page names is styled, the frame reaches the page, and it breaks at 900/901 only", () => {
-  const css = ["src/shell/frame.css", "src/shell/app-header.css", "src/shell/side-nav.css"].map(read).join("\n").replace(/\/\*[\s\S]*?\*\//g, "");
+  const css = ["src/ui/base.css", "src/shell/frame.css", "src/shell/app-header.css", "src/shell/side-nav.css"].map(read).join("\n").replace(/\/\*[\s\S]*?\*\//g, "");
   const names = new Set([...read("index.html").matchAll(/class="([^"]*)"/g)].flatMap(([, list]) => list.split(/\s+/)).filter((name) => name.startsWith("g-")));
   assert.ok(names.has("g-frame"));
   for (const name of names) assert.match(css, new RegExp(`\\.${name}(?![\\w-])`), `.${name} is not styled`);

@@ -18,16 +18,7 @@ test("the app links the 3.0 faces before its own stylesheet", () => {
 test("the preloads are the faces the first screen paints with, exactly as fonts.css asks for them", () => {
   const tags = [...html.matchAll(/<link rel="preload" as="font"[^>]*>/g)].map(([tag]) => tag);
   const hrefs = tags.map((tag) => /href="([^"]+)"/.exec(tag)[1]);
-  assert.deepEqual(hrefs.sort(), [
-    "assets/fonts/ui/golos-text-cyrillic-400-normal.woff2",
-    "assets/fonts/ui/golos-text-cyrillic-600-normal.woff2",
-    "assets/fonts/ui/golos-text-latin-400-normal.woff2",
-    "assets/fonts/ui/golos-text-latin-600-normal.woff2",
-    "assets/fonts/ui/oswald-cyrillic-600-normal.woff2",
-    "assets/fonts/ui/oswald-cyrillic-700-normal.woff2",
-    "assets/fonts/ui/oswald-latin-600-normal.woff2",
-    "assets/fonts/ui/oswald-latin-700-normal.woff2",
-  ]);
+  assert.deepEqual(hrefs, ["assets/fonts/ui/golos-text-latin-400-normal.woff2"]);
   for (const tag of tags) {
     assert.match(tag, /type="font\/woff2"/, tag);
     assert.match(tag, /\scrossorigin[\s>]/, `${tag}: a font preload without crossorigin is fetched twice`);

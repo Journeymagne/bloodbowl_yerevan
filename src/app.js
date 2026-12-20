@@ -1,12 +1,3 @@
-/**
- * Bootstrap: load translations and content, restore the session, attach the
- * listeners that belong to the page rather than to any one screen, and start
- * the router.
- *
- * Everything else now lives in a module — screens under src/screens/, the
- * pieces they share under src/components/, the frame around them under
- * src/shell/, and the route table itself in src/core/router.mjs.
- */
 import { initTheme } from "./core/theme.mjs";
 import { applyStaticI18n, getLocale, initLocale, isSupportedLocale, loadTranslations, onLocaleChange, setLocale, storedLocale, t } from "./core/i18n.mjs";
 import { loadReferenceData } from "./data/reference.mjs";
@@ -25,11 +16,9 @@ import { openNewTeamSheet } from "./screens/teams/new-sheet.mjs";
 import { mountShell, refreshShell } from "./shell/shell.mjs";
 import { renderCallout } from "./ui/callout.mjs";
 
-// Cache-busting token: index.html loads this module as `src/app.js?v=<version>`
-// and the build stamps that value, so data and i18n fetches reuse it rather
-// than a second copy that drifts (it said gata-93 while index.html said 97).
-const assetVersion = new URL(import.meta.url).searchParams.get("v") || "dev";
-const referenceDataOptions = { version: assetVersion, inlineData: globalThis.__REFERENCE_DATA__ };
+// The built page versions data independently of code.
+const assets = document.documentElement.dataset ?? {};
+const referenceDataOptions = { version: { en: assets.refEn, ru: assets.refRu }, inlineData: globalThis.__REFERENCE_DATA__ };
 
 /** The page's text in the language: the static attributes, and the frame, which is drawn. */
 function applyLocaleChrome() {
@@ -84,21 +73,28 @@ function afterSessionChange() {
   renderRoute();
 }
 
-async function init() {
+function wireSession() {
   setOnUnauthorized(sessionEnded);
-  followSessionAcrossTabs(window); // another tab that signs in or out moves this page's session too
   setLocaleHandler(switchLocale); // screens and the SideNav ask for a language; this file reloads the data
   mountShell({ onNewTeam: openNewTeamSheet }); // before the session: its first change draws the first screen, and the frame with it
   onSessionChange(afterSessionChange);
   onActiveTeamChange(() => refreshShell());
-  // applyStaticI18n cannot reach the frame: it is drawn, not marked up.
   onLocaleChange(applyLocaleChrome);
+}
+
+async function init() {
+  wireSession();
   initTheme();
   state.locale = initLocale(storedLocale());
-  await loadTranslations(assetVersion);
-  state.data = await loadReferenceData(state.locale, referenceDataOptions);
-  if ((await loadSession()) === "offline") toast(sessionFailureText(), { tone: "error" });
-  // No await from here on: a first-load redirect's hashchange must find the listener wireFrame adds.
+  const ready = Promise.all([
+    loadReferenceData(state.locale, referenceDataOptions),
+    loadTranslations({ en: assets.dictEn, ru: assets.dictRu }),
+  ]).then(([data]) => {
+    state.data = data;
+    followSessionAcrossTabs(window);
+  });
+  const session = await loadSession(ready);
+  if (session === "offline") toast(sessionFailureText(), { tone: "error" });
   applyLocaleChrome();
   wireFrame();
 }

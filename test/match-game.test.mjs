@@ -408,7 +408,7 @@ test("the 2.x game page and its panels are gone", () => {
   }
   const router = text("src/core/router.mjs");
   assert.doesNotMatch(router, /screens\/games\/game\.mjs|renderGamePage/);
-  assert.match(router, /import \{ renderGame \} from "\.\.\/screens\/matches\/game\.mjs";/);
+  assert.ok(router.includes('lazyScreen(() => import("../screens/matches/game.mjs").then(m => m.renderGame))'));
   assert.match(router, /game: \(\{ gameId \}\) => renderGame\(gameId\),/);
   const styles = text("src/styles.css").trim().split("\n");
   assert.equal(styles.at(-1), '@import url("screens/matches/game.css");', "the page's sheet comes last");

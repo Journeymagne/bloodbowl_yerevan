@@ -32,6 +32,34 @@ function fresh(token = "tok") {
   heard = 0;
 }
 
+test("startup fetches both account resources while the dictionaries and reference are still pending", async () => {
+  fresh();
+  api.reply("GET /api/auth/me", 200, ME);
+  api.reply("GET /api/teams", 200, TEAMS);
+  let release;
+  const ready = new Promise(resolve => { release = resolve; });
+  const start = session.loadSession(ready);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(api.calls.map(call => call.key).sort(), ["GET /api/auth/me", "GET /api/teams"]);
+  assert.equal(heard, 0);
+  release();
+  assert.equal(await start, "signed-in");
+  assert.equal(heard, 1);
+  api.assertAnswered();
+});
+
+test("a sign-out in another tab before the reference arrives cancels the first account", async () => {
+  fresh();
+  api.reply("GET /api/auth/me", 200, ME);
+  api.reply("GET /api/teams", 200, TEAMS);
+  const start = session.loadSession(Promise.resolve());
+  api.items.delete(TOKEN);
+  assert.equal(await start, "guest");
+  assert.equal(state.auth.currentUser, null);
+  assert.equal(heard, 1);
+  api.assertAnswered();
+});
+
 test("no token is a guest, asked of nobody, and the app hears it once", async () => {
   fresh(null);
   assert.equal(await session.loadSession(), "guest");

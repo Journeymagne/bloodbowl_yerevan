@@ -3,6 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import crypto from "node:crypto";
 
+import { bundleLeague } from "./lib/bundle-league.mjs";
 import { inlineCssImports } from "./lib/inline-css.mjs";
 import { minifyCss } from "./lib/minify-css.mjs";
 import { pruneStale } from "./lib/prune-dir.mjs";
@@ -35,20 +36,9 @@ async function copyDir(from, to) {
   }
 }
 
-/**
- * One cache-busting token for every asset, derived from the files it protects.
- * index.html is the only place a version appears; src/app.js reads its own
- * `?v=` back off import.meta.url, so the data and i18n fetches automatically
- * match whatever index.html asked for.
- */
+/** The unbundled /play prototype still uses one release token for its module graph. */
 async function assetVersion() {
   const hash = crypto.createHash("sha256");
-  // Every file the browser runs or reads, in a fixed order. Hashing only
-  // app.js used to leave the token unchanged when any of the other 118 modules
-  // changed, and the token is what tells a returning browser to fetch them
-  // again. The reference data is in here for the same reason: app.js passes
-  // this token to its data and dictionary fetches, so a rules change that
-  // moved no code would otherwise be served from a day-old cache.
   const files = [
     path.join(rootDir, "index.html"),
     path.join(rootDir, "public", "play.html"),
@@ -70,17 +60,10 @@ async function sourceFiles(dir) {
   return found;
 }
 
-/**
- * Put the version on every import inside the copied modules.
- *
- * index.html versions src/app.js, but app.js imports src/core/*.mjs with
- * plain relative paths, and those URLs do not change between releases. A
- * browser holding yesterday's copy of a module and today's app.js runs a
- * mixed graph — the bug that made changes look like they had not deployed.
- */
+/** Version unbundled imports for /play. Never rewrite a content-addressed chunk from a previous build. */
 async function stampImports(dir, version) {
   for (const file of await sourceFiles(dir)) {
-    if (file.endsWith(".css")) continue;
+    if (file.endsWith(".css") || !written.has(file)) continue;
     const source = await fs.readFile(file, "utf8");
     const stamped = source.replace(
       /(from\s*["'])(\.[^"']+\.(?:mjs|js))(["'])/g,
@@ -90,18 +73,48 @@ async function stampImports(dir, version) {
   }
 }
 
-/** Rewrite every `?v=...` in index.html, failing loudly if the markup moved. */
-function stampVersion(html, version) {
-  const pattern = /(\b(?:src|href)="[^"]+\?v=)[^"]*(")/g;
-  const stamped = html.replace(pattern, `$1${version}$2`);
-  const count = (html.match(pattern) ?? []).length;
-  if (count < 2) {
-    throw new Error(
-      `build-site: expected at least 2 versioned asset references in index.html, found ${count}. `
-      + "Update stampVersion() if the markup changed.",
-    );
+const fingerprint = (bytes) => "gata-" + crypto.createHash("sha256").update(bytes).digest("hex").slice(0, 12);
+const fileVersion = async (file) => fingerprint(await fs.readFile(path.join(distDir, file)));
+
+async function buildLeaguePage() {
+  const chunks = await bundleLeague(rootDir);
+  const dir = path.join(distDir, "src/chunks");
+  await fs.mkdir(dir, { recursive: true });
+  const entry = chunks.find(chunk => chunk.isEntry);
+  for (const chunk of chunks) await writeBuilt(path.join(dir, chunk.fileName), chunk.code);
+  // A coach may have the previous entry open and navigate to an uncached screen
+  // after the deploy. Retain just that generation, including across repeat builds.
+  await keepPreviousChunks(dir, entry.fileName, chunks.map(chunk => chunk.fileName));
+
+  let html = await fs.readFile(path.join(rootDir, "index.html"), "utf8");
+  const preloads = [entry.fileName, ...entry.imports].map(file => `<link rel="modulepreload" href="src/chunks/${file}">`);
+  const versions = [];
+  for (const locale of ["en", "ru"]) {
+    const dict = "src/i18n/" + locale + ".json";
+    const version = await fileVersion(dict);
+    versions.push(`data-dict-${locale}="${version}"`, `data-ref-${locale}="${await fileVersion("public/data." + locale + ".json")}"`);
+    preloads.push(`<link rel="preload" as="fetch" crossorigin href="${dict}?v=${version}">`);
   }
-  return stamped;
+  html = html.replace('<html lang="en">', '<html lang="en" ' + versions.join(" ") + ">")
+    .replace(/src\/app\.js\?v=[^"]+/, "src/chunks/" + entry.fileName)
+    .replace("    <!-- League preloads -->", "    " + preloads.join("\n    "));
+  for (const [attribute, prefix, file] of html.matchAll(/((?:src|href)=")([^"?]+)\?v=[^"]+"/g)) {
+    if (!file.endsWith(".json")) html = html.replace(attribute, prefix + file + '?v=' + await fileVersion(file) + '"');
+  }
+  return html;
+}
+
+async function keepPreviousChunks(dir, entry, files) {
+  const manifest = path.join(distDir, ".league-chunks.json");
+  const old = await fs.readFile(manifest, "utf8").then(JSON.parse, error => {
+    if (error.code !== "ENOENT") throw error;
+    return {};
+  });
+  const previous = (old.entry === entry ? old.previous : old.files) ?? [];
+  for (const file of previous) {
+    if (/^[\w-]+\.js$/.test(file)) written.add(path.join(dir, file));
+  }
+  await writeBuilt(manifest, JSON.stringify({ entry, files, previous }));
 }
 
 /**
@@ -113,7 +126,7 @@ function stampVersion(html, version) {
  * it would load the page and no data.
  */
 function buildLocalPreview(html, enDataJson, ruDataJson) {
-  const scriptPattern = /<script type="module" src="(src\/app\.js[^"]*)"><\/script>/;
+  const scriptPattern = /<script type="module" src="(src\/chunks\/league-[\w-]+\.js)"><\/script>/;
   const match = html.match(scriptPattern);
   if (!match) {
     throw new Error("build-site: could not find the module script tag in index.html; update buildLocalPreview().");
@@ -128,8 +141,7 @@ function buildLocalPreview(html, enDataJson, ruDataJson) {
 await fs.mkdir(distDir, { recursive: true });
 
 const version = await assetVersion();
-const indexHtml = stampVersion(await fs.readFile(path.join(rootDir, "index.html"), "utf8"), version);
-await writeBuilt(path.join(distDir, "index.html"), indexHtml);
+
 await copyDir(path.join(rootDir, "src"), path.join(distDir, "src"));
 await stampImports(path.join(distDir, "src"), version);
 await copyDir(path.join(rootDir, "public"), path.join(distDir, "public"));
@@ -141,6 +153,9 @@ await writeBuilt(playPath, playHtml);
 await copyDir(path.join(rootDir, "assets"), path.join(distDir, "assets"));
 const stylesPath = path.join(distDir, "src", "styles.css");
 await writeBuilt(stylesPath, minifyCss(await inlineCssImports(stylesPath)));
+
+const indexHtml = await buildLeaguePage();
+await writeBuilt(path.join(distDir, "index.html"), indexHtml);
 
 const enDataJson = (await fs.readFile(path.join(rootDir, "public", "data.en.json"), "utf8"))
   .replace(/</g, "\\u003c");
