@@ -1,9 +1,7 @@
 /*
  * The frame around every screen (index.html, filled by shell/shell.mjs): up to
- * 900px a column — the header, then the content and the footer line under it;
- * from 901px the SideNav beside the content, which carries the footer line
- * itself. A `bare` page (sign-in, registration) brings its own frame and gets
- * none of it: no header, no SideNav, no footer, and #app-view without padding.
+ * 900px the header sits above the content. On wider screens the SideNav sits beside it.
+ * A bare page (sign-in, registration) supplies its own frame and padding.
  *
  * The view's padding is the prototypes' `<main>`'s: 16 16 28 on a phone (Team.html,
  * Matches.html, Player.html, CoachProfile.html, Guest.html), 24 32 40 on a desk
@@ -34,7 +32,7 @@
  * the window is the one box a sticky part sticks to, on every screen: the
  * roster's panel, the reference's, a profile's head, the builder's save, a
  * match visit's foot. And a column of its own, so a short page fills the
- * screen and the footer line stands at its foot: the content grows into the
+ * screen. The content grows into the
  * room the header leaves. The 2.x view's floor (the screen less an 81px top
  * bar that is gone) would have scrolled an empty page.
  */
@@ -94,27 +92,6 @@
   letter-spacing: 0;
 }
 
-/* The footer line on the page, under the content (the SideNav draws it on the header colour). --faint is under 4.5:1 here. */
-.g-main__footer {
-  box-sizing: border-box;
-  padding: var(--space-16) var(--space-16) var(--space-24);
-}
-
-.g-site-footer {
-  margin: 0;
-  color: var(--muted);
-  font: 400 11px/1.5 var(--font-body);
-  text-transform: none;
-  letter-spacing: 0;
-}
-
-/* Underlined, and padded to a 44px target without moving the lines. */
-.g-site-footer a {
-  padding: 16px 0;
-  color: var(--muted);
-  text-decoration: underline;
-}
-
 @media (max-width: 900px) {
   #app-view {
     --view-top: 16px;
@@ -146,8 +123,7 @@
     align-items: start;
   }
   .g-frame__main { background: var(--desk); }
-  .g-frame__main > .g-appbar,
-  .g-main__footer { display: none; }
+  .g-frame__main > .g-appbar { display: none; }
 }
 
 /*
@@ -159,8 +135,7 @@
 /* A page with a frame of its own: the whole width, nothing of the shell, and its own top and sides. */
 .g-frame[data-shell="bare"] { display: block; }
 .g-frame[data-shell="bare"] > .g-sidenav,
-.g-frame[data-shell="bare"] .g-appbar,
-.g-frame[data-shell="bare"] .g-main__footer { display: none; }
+.g-frame[data-shell="bare"] .g-appbar { display: none; }
 .g-frame[data-shell="bare"] #app-view {
   display: flex;
   flex-direction: column;

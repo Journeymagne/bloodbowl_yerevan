@@ -5,7 +5,7 @@
  * Up to 900px: the league's strip with the crest on the header colour, and the
  * form on a sheet under it; the page title is for a screen reader there (the
  * switch names the form). From 901px: two columns, the league at the left (its
- * pitch and three points, the footer at its foot), the form at the right.
+ * pitch and three points), the form at the right.
  */
 .g-auth {
   box-sizing: border-box;
@@ -247,26 +247,6 @@
   text-decoration: none;
 }
 
-.g-auth__footer {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  column-gap: var(--space-8);
-  padding: 0 var(--space-16) var(--space-16);
-  border: 0;
-  background: var(--surface-2);
-  color: var(--muted);
-  font: 400 11px/1.5 var(--font-body);
-  text-align: center;
-  text-transform: none;
-}
-.g-auth__footer .g-auth__link {
-  color: var(--muted);
-  font-weight: 600;
-  text-decoration: underline;
-}
-
 /* The strength of a new password: three bars across the whole width, and the word under them. */
 .g-meter {
   display: grid;
@@ -301,10 +281,7 @@
   .g-auth {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr) auto;
-    grid-template-areas:
-      "brand sheet"
-      "footer sheet";
+    grid-template-areas: "brand sheet";
     min-height: 640px;
   }
 
@@ -330,17 +307,6 @@
     font: 700 52px/1.05 var(--font-display);
   }
   .g-auth__points { display: flex; }
-
-  .g-auth__footer {
-    grid-area: footer;
-    justify-content: flex-start;
-    padding: 0 48px 40px;
-    background: none;
-    color: var(--header-muted);
-    font-size: 12px;
-    text-align: left;
-  }
-  .g-auth__footer .g-auth__link { color: var(--header-ink); }
 
   .g-auth__sheet {
     grid-area: sheet;

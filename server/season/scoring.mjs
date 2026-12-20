@@ -120,7 +120,7 @@ export function computeSeasonStandings(entryRows, pairingRows, { includeContacts
     if (home && !away) {
       if (pairing.home_points == null) continue;
       home.games += 1;
-      home.byes += 1;
+      if (!pairing.finals_proxy) home.byes += 1;
       home.points += Number(pairing.home_points);
       home.touchdowns += numericResult(pairing.home_touchdowns);
       home.casualties += numericResult(pairing.home_casualties);
@@ -180,7 +180,7 @@ export function previousOpponentMap(entryRows, pairingRows) {
     if (!["started", "completed"].includes(pairing.round_status)) continue;
     if (!pairing.home_entry_id && !pairing.away_entry_id) continue;
     if (!pairing.away_entry_id) {
-      if (pairing.home_entry_id) byes.add(pairing.home_entry_id);
+      if (!pairing.finals_proxy && pairing.home_entry_id) byes.add(pairing.home_entry_id);
       continue;
     }
     if (!pairing.home_entry_id) {

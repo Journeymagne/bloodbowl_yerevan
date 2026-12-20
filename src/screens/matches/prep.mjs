@@ -35,6 +35,7 @@
  * stops the poll and every listener; an answer that comes after draws nothing. A preparation that cannot be read is
  * said with a way to read it again.
  */
+import { wireAutoRolls } from "../../ui/auto-roll.mjs";
 import { toast } from "../../components/toast.mjs";
 import { apiRequest } from "../../core/api-client.mjs";
 import { API_ERROR, errorText } from "../../core/api.mjs";
@@ -287,6 +288,7 @@ function wireEffects(visit, events, write) {
 /** Every press of the page, heard on the view, which outlives each draw. */
 function wire(visit) {
   const events = listenerGroup(view);
+  events.own(wireAutoRolls(view));
   const write = (action) => void send(visit, action);
   wireChoices(visit, events);
   wireEffects(visit, events, write);

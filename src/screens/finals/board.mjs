@@ -1,6 +1,6 @@
 import { escapeHtml } from "../../core/dom.mjs";
 import { t } from "../../core/i18n.mjs";
-import { gameUrl } from "../../core/routes.mjs";
+import { gameUrl, teamUrl } from "../../core/routes.mjs";
 import { renderButton } from "../../ui/button.mjs";
 import { renderCallout } from "../../ui/callout.mjs";
 import { icon } from "../../ui/icons.mjs";
@@ -17,6 +17,10 @@ const names = {
 const confirmed = (pair) => pair?.resultStatus === "confirmed";
 const technical = (pair) => confirmed(pair) && pair.resultType === "technical";
 export const activePost = (pair) => Boolean(pair.postMatchStatus) && !["not_started", "completed", "adjudicated"].includes(pair.postMatchStatus);
+const bye = pair => !pair.awayEntryId && !pair.proxy;
+export const pendingGame = pair => !bye(pair) && (!confirmed(pair) || activePost(pair));
+export const opponentLabel = mode => mode === "proxy" ? t("finals.proxy") : t("adminSeason.status.bye").toUpperCase();
+const draftTag = pair => pair.slot || (!pair.awayEntryId && opponentLabel(pair.proxy ? "proxy" : "bye"));
 const sideIds = (pair) => [pair.homeEntryId, pair.awayEntryId];
 const members = (finals) => new Map(finals.entries.map((entry) => [entry.id, entry]));
 const scores = (pair) => [pair.homeTouchdowns, pair.awayTouchdowns];
@@ -43,7 +47,7 @@ function seriesText(series) {
 
 function statusOf(pair) {
   if (pair.roundStatus === "draft") return t("finals.draft");
-  if (!pair.awayEntryId) return t("finals.byePlus", { points: pair.homePoints });
+  if (bye(pair)) return t("finals.byePlus", { points: pair.homePoints });
   if (activePost(pair)) return t("adminSeason.status.post");
   if (technical(pair)) return t("league.technical.other");
   if (confirmed(pair)) return pair.shootout ? seriesText(pair.shootout) : t("adminSeason.status.confirmed");
@@ -112,24 +116,29 @@ function seriesDetails(pair) {
 function rowMarkup(pair, entries, { userId, admin }, current) {
   const home = entries.get(pair.homeEntryId);
   const away = entries.get(pair.awayEntryId);
-  const mine = away && userId && [home, away].some((entry) => entry.user.id === userId);
-  const eligible = current && admin && away && !home.withdrawnAt && !away.withdrawnAt;
+  const mine = userId && [home, away].some((entry) => entry?.user.id === userId);
+  const eligible = current && admin && !bye(pair) && !home.withdrawnAt && !away?.withdrawnAt;
   const canEdit = eligible && ["not_started", "adjudicated"].includes(pair.postMatchStatus) && pair.preparationStatus !== "in_progress";
   const canForce = eligible && !confirmed(pair) && (activePost(pair) ||
     (pair.preparationStatus === "in_progress" && pair.postMatchStatus === "not_started"));
   const action = canForce ? renderButton({ label: t("finals.force"), kind: "danger-quiet", dialog: true, data: { forceScore: pair.id } })
     : canEdit ? renderButton({ label: t(confirmed(pair) ? "finals.correction" : "adminSeason.result"),
       dialog: true, data: { editScore: pair.id } }) : "";
-  const open = mine && pair.roundStatus !== "draft" ? renderButton({ label: t("finals.openGame"), href: gameUrl(pair.id) }) : "";
-  const score = confirmed(pair) && away
+  const open = mine && !bye(pair) && pair.roundStatus !== "draft"
+    ? renderButton({ label: t("finals.openGame"), href: gameUrl(pair.id) })
+    : mine && current && pair.byeAwarded ? renderButton({ label: t("teamRoster.heading"), href: teamUrl(home.team, "roster") }) : "";
+  const score = confirmed(pair) && !bye(pair)
     ? `<strong>${escapeHtml(t("adminSeason.score", { home: pair.homeTouchdowns, away: pair.awayTouchdowns,
       homeCas: pair.homeCasualties, awayCas: pair.awayCasualties }))}</strong>`
-      + `<small>${escapeHtml(t("finals.points", { home: pair.homePoints, away: pair.awayPoints }))}</small>` : "";
+      + `<small>${escapeHtml(t("finals.points", { home: pair.homePoints, away: pair.awayPoints }))}</small>`
+    : pair.byeAwarded ? `<strong>${escapeHtml(pair.homeTouchdowns)}–${escapeHtml(pair.awayTouchdowns)}</strong>` : "";
+  const opponent = pair.proxy ? `<span class="g-finals__team">${escapeHtml(t("finals.proxy"))}</span>` : away ? teamMarkup(away) : "";
+  const award = pair.byeAwarded ? `<small>${escapeHtml(t("finals.byeMvp"))}</small>` : "";
   const status = technical(pair) && pair.technicalReason === "no_team" ? t("league.technical.no_team") : statusOf(pair);
   const place = `${pair.slot || t("finals.swissShort")} · ${t("adminSeason.tableN", { table: pair.tableNumber })}`;
   return `<li class="g-finals__pair" data-pair-row="${escapeHtml(pair.id)}" tabindex="-1"${mine ? " data-mine" : ""}>`
-    + `<div><small>${escapeHtml(place)}</small>${teamMarkup(home)}${away ? teamMarkup(away) : ""}</div>`
-    + `<div>${score}<small>${escapeHtml(status)}</small>${seriesDetails(pair)}</div>`
+    + `<div><small>${escapeHtml(place)}</small>${teamMarkup(home)}${opponent}</div>`
+    + `<div>${score}<small>${escapeHtml(status)}</small>${award}${seriesDetails(pair)}</div>`
     + (open || action ? `<div class="g-finals__actions">${open}${action}</div>` : "") + "</li>";
 }
 
@@ -140,7 +149,7 @@ function draftCard(entry, pair, group, visit, selected) {
   const target = selected && selected !== pair;
   const swapped = visit.lastSwap?.ids.includes(entry.id);
   const table = t("finals.swapTable", { table: pair.tableNumber });
-  const name = [table, entry.team.name, entry.user.login, !pair.awayEntryId && t("adminSeason.status.bye").toUpperCase()]
+  const name = [table, entry.team.name, entry.user.login, draftTag(pair)]
     .filter(Boolean).join(" · ");
   return `<button type="button" class="g-finals__card" data-swap-team="${escapeHtml(entry.id)}"`
     + ` data-swap-group="${group}" data-swap-table="${escapeHtml(pair.tableNumber)}" aria-label="${escapeHtml(name)}"`
@@ -154,9 +163,12 @@ function draftTables(pairs, entries, visit, title, group) {
   const tables = pairs.map(pair => {
     const cards = sideIds(pair).filter(Boolean).map(id => draftCard(entries.get(id), pair, group, visit, selected)).join("");
     const table = t("finals.swapTable", { table: pair.tableNumber });
-    const tag = pair.slot || (!pair.awayEntryId && t("adminSeason.status.bye").toUpperCase());
+    const tag = draftTag(pair);
+    const edit = !pair.slot && !sideIds(pair).some(id => entries.get(id)?.withdrawnAt)
+      ? renderButton({ label: t(pair.awayEntryId ? "finals.split" : "finals.opponent"), dialog: true,
+        data: { editOpponent: pair.id }, disabled: !!visit.busy }) : "";
     return `<li class="g-finals__table" data-pair-row="${escapeHtml(pair.id)}" tabindex="-1">`
-      + `<div class="g-finals__tablehead">${escapeHtml(table)}${tag ? `<b>${escapeHtml(tag)}</b>` : ""}</div>${cards}</li>`;
+      + `<div class="g-finals__tablehead">${escapeHtml(table)}${tag ? `<b>${escapeHtml(tag)}</b>` : ""}${edit}</div>${cards}</li>`;
   }).join("");
   return `<section class="g-finals__group"><h3>${escapeHtml(title)}</h3><ul class="g-finals__tables">${tables}</ul></section>`;
 }
@@ -208,10 +220,10 @@ export function coachMatchMarkup(finals, userId) {
   if (!userId) return "";
   const entries = members(finals);
   const pair = finals.rounds.find((r) => r.status === "started")?.pairings.find((p) =>
-    p.awayEntryId && (!confirmed(p) || activePost(p)) && sideIds(p).some((id) => entries.get(id)?.user.id === userId));
+    pendingGame(p) && sideIds(p).some((id) => entries.get(id)?.user.id === userId));
   if (!pair) return "";
   return renderCallout({ title: t("finals.mine", { table: pair.tableNumber }), href: gameUrl(pair.id),
-    sub: sideIds(pair).map((id) => entries.get(id).team.name).join(" — ") });
+    sub: sideIds(pair).map((id) => id ? entries.get(id).team.name : t("finals.proxy")).join(" — ") });
 }
 
 function standingMarkup(row, userId) {

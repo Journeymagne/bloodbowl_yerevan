@@ -65,6 +65,7 @@ export function postAdvanceWhere(visit) {
   const side = sideOf(visit), race = side.reference, draft = { ...side.baseRoster, players: advancers(visit) };
   return {
     teamId: side.team.id, phone: isPhone(), race, draft, lines: rosterLines({ draft, race, skillGroups: state.data?.skillGroups ?? [] }),
+    tableOnly: id => side.user?.id !== state.auth.currentUser?.id || !postAdvancer(side, id, { site: true }),
     mode: { kind: "post" }, lock: lockOf(visit), save: { status: visit.ui.busy ? SAVE_STATUS.SAVING : SAVE_STATUS.SAVED, waiting: 0 },
     data: state.data,
   };

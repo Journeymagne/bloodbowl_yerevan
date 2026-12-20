@@ -286,6 +286,8 @@
 }
 .g-finals__tablehead {
   display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
   align-items: center;
   justify-content: space-between;
   padding-inline: var(--space-4);

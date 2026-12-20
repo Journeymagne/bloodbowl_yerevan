@@ -1,9 +1,9 @@
 import { normalizeDraft } from '../roster/schema.mjs';
 import { ensureDraftPlayers } from '../roster/players.mjs';
-import { SIDES, otherSide, CONFIRM_ACTION } from '../match/rules.mjs';
+import { SIDES, rosterSides, otherSide, CONFIRM_ACTION } from '../match/rules.mjs';
 import { choiceRoll } from '../roster/progression.mjs';
 import { TECHNICAL_REASONS } from '../league-rules.mjs';
-import { POST_STEPS, INJURIES, RESULT_MODES, postCount, postError, resultAgreed, mvpCount, survivingCaptain, needsShootout } from './rules.mjs';
+import { POST_STEPS, INJURIES, RESULT_MODES, postCount, postError, resultAgreed, mvpCount, effectiveInjury, survivingCaptain, needsShootout } from './rules.mjs';
 import { scoreShootout, throwShootout } from './shootout.mjs';
 import { normalizeMatchStats, validateStatistics } from './statistics.mjs';
 import { statisticsFromEvents, sameValues } from './events.mjs';
@@ -11,6 +11,7 @@ import { validateFans, refreshPostFinance } from './finance.mjs';
 import { projectPostRoster, postAdvancer } from './roster.mjs';
 
 export function createPostSide(source, snapshot, data) {
+  if (source.proxy) return { proxy: true, team: source.team, stage: 0, statistics: {}, snapshot: { fanFactor: 0, players: [] } };
   const reference = data.teams.find(team => team.slug === source.team.baseTeamSlug);
   if (!reference) throw postError('UNKNOWN_TEAM');
   const baseRoster = normalizeDraft(source.team.roster);
@@ -75,14 +76,43 @@ function setResult(state, name, action, data) {
   }
   if (mode !== 'played' && (!SIDES.includes(result.winner) || result[result.winner].touchdowns < 2
     || result[otherSide(result.winner)].touchdowns !== 0)) throw postError('POST_VALUE');
-  for (const key of SIDES) {
-    const side = state[key];
-    state[key] = createPostSide({ user: side.user, team: { ...side.team, roster: side.baseRoster, revision: side.baseRevision }, gamesPlayed: side.gamesPlayed }, side.snapshot, data);
-  }
   result.accepted[name] = true; state.result = result;
+  for (const key of rosterSides(state)) {
+    const side = state[key];
+    replacePostSide(state, key, { user: side.user, team: { ...side.team, roster: side.baseRoster, revision: side.baseRevision }, gamesPlayed: side.gamesPlayed }, data);
+  }
   if (needsShootout(state)) state.shootout = scoreShootout([]);
   else delete state.shootout;
   SIDES.forEach(key => { state[key].stage = state.shootout ? 0 : 1; });
+}
+
+// A corrected score or a roster refresh must not grant another throw for the same match.
+export function replacePostSide(state, name, source, data) {
+  const previous = state[name];
+  const side = createPostSide(source, previous.snapshot, data);
+  if (previous.mvpRolls?.length) {
+    side.mvpRolls = previous.mvpRolls;
+    side.mvps = side.mvpRolls.slice(0, mvpCount(state, name)).map(roll => roll.winner)
+      .filter(id => effectiveInjury(side, id).code !== 'dead');
+  }
+  state[name] = side;
+}
+
+function rollMvp(state, name, action, rng) {
+  const side = state[name], ids = action.candidates, count = mvpCount(state, name);
+  const rolls = side.mvpRolls ?? [];
+  if (action.roll !== undefined || action.winner !== undefined || !rng || side.mvps.length >= count
+    || rolls.length >= count || action.slot !== side.mvps.length
+    || !Array.isArray(ids) || ids.length !== 3 || new Set(ids).size !== 3
+    || ids.some(id => side.mvps.includes(id) || rolls.some(roll => roll.winner === id)
+      || !side.snapshot.players.some(player => player.id === id && player.kind !== 'star')
+      || effectiveInjury(side, id).code === 'dead')) throw postError('POST_MVP');
+  const face = rng(3);
+  if (![1, 2, 3].includes(face)) throw postError('POST_DICE');
+  const winner = ids[face - 1];
+  side.mvpRolls = [...rolls, { candidates: [...ids], face, winner }];
+  side.mvps.push(winner);
+  side.followsEvents = false;
 }
 
 function saveStatistics(state, name, action) {
@@ -90,13 +120,15 @@ function saveStatistics(state, name, action) {
   if (Object.keys(values).some(id => !Object.hasOwn(side.statistics, id))) throw postError('POST_PLAYER');
   const statistics = Object.fromEntries(Object.keys(side.statistics).map(id => [id, normalizeMatchStats(values[id])]));
   const mvps = Array.isArray(action.mvps) ? action.mvps : [];
-  if (mvps.length > mvpCount(state, name) || mvps.some(id => !side.snapshot.players.some(player => player.id === id && player.kind !== 'star'))) throw postError('POST_MVP');
+  if (new Set(mvps).size !== mvps.length || mvps.length > mvpCount(state, name) || mvps.some(id => !side.snapshot.players.some(player => player.id === id && player.kind !== 'star'))) throw postError('POST_MVP');
   const injuries = {};
   for (const [id, injury] of Object.entries(action.injuries || {})) {
     if (!Object.hasOwn(side.statistics, id) || !INJURIES.includes(injury.code)
       || (injury.code === 'lasting' && !['ma', 'st', 'ag', 'pa', 'ar'].includes(injury.stat))) throw postError('POST_PLAYER');
     injuries[id] = { code: injury.code, stat: injury.stat, retire: Boolean(injury.retire) };
   }
+  const locked = (side.mvpRolls ?? []).slice(0, mvpCount(state, name));
+  if (locked.some(({ winner }) => !mvps.includes(winner) && effectiveInjury({ ...side, injuries }, winner).code !== 'dead')) throw postError('POST_MVP');
   if (!sameValues([side.statistics, side.mvps, side.injuries], [statistics, mvps, injuries])) side.advancements = {};
   side.statistics = statistics; side.mvps = mvps; side.injuries = injuries;
   side.departures = Object.fromEntries(side.baseRoster.players.filter(player => player.advancements.length >= 3)
@@ -171,6 +203,7 @@ function performAction(state, name, action, data, rng) {
     validateFans(state, name); side.stage = 2; return;
   }
   if (type === 'statistics' && side.stage === 2) { saveStatistics(state, name, action); return; }
+  if (type === 'roll-mvp' && side.stage === 2) { rollMvp(state, name, action, rng); return; }
   if (type === 'advance' && side.stage === 2) { addAdvancement(side, action); return; }
   if (type === 'undo-advance' && side.stage === 2) {
     if (Object.hasOwn(side.advancements, String(action.playerId))) side.advancements[action.playerId].pop();
@@ -200,13 +233,13 @@ export function validatePostSide(state, name, data) {
 }
 
 export function applyPostAction(current, name, action, data, rng) {
-  if (!SIDES.includes(name) || !action || current.status === 'completed') throw postError('POST_CLOSED');
+  if (!rosterSides(current).includes(name) || !action || current.status === 'completed') throw postError('POST_CLOSED');
   const state = structuredClone(upgradePostMatch(current));
   if (state[name].confirmed && action.type !== 'reopen') throw postError('POST_CLOSED');
   performAction(state, name, action, data, rng);
   refreshPostFinance(current, state);
   projectPostRoster(state, name, data);
-  state.status = SIDES.every(key => state[key].confirmed) ? 'ready' : 'draft';
+  state.status = rosterSides(state).every(key => state[key].confirmed) ? 'ready' : 'draft';
   state.revision++;
   return state;
 }

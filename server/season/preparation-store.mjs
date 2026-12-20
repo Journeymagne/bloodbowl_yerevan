@@ -14,14 +14,16 @@ export async function loadPreparationFixture(client, pairingId, user) {
   if (!fixture || fixture.preparation_status === "voided") throw httpError(404, "GAME_NOT_FOUND");
   if (fixture.preparation_status === "adjudicated") throw httpError(409, "RESULT_ALREADY_CONFIRMED");
   if (!user.is_admin && ![fixture.home_user_id, fixture.away_user_id].includes(user.id)) throw httpError(403, "FIXTURE_NOT_YOURS");
-  if (!fixture.home_team_id || !fixture.away_team_id) throw httpError(409, "BYE_NEEDS_NO_CONFIRMATION");
+  const proxy = fixture.match_kind === "finals" && fixture.finals_proxy && !fixture.away_entry_id && !fixture.away_user_id;
+  if (!fixture.home_team_id || !fixture.home_user_id || (!fixture.away_team_id && !proxy)) throw httpError(409, "BYE_NEEDS_NO_CONFIRMATION");
   return fixture;
 }
 
 export async function loadPreparationSources(client, fixture) {
   const teams = (await client.query("SELECT * FROM saved_teams WHERE id=ANY($1::uuid[]) ORDER BY id FOR UPDATE",
-    [[fixture.home_team_id, fixture.away_team_id]])).rows;
+    [[fixture.home_team_id, fixture.away_team_id].filter(Boolean)])).rows;
   return Object.fromEntries(SIDES.map(side => {
+    if (side === "away" && fixture.finals_proxy) return [side, { proxy: true, team: { name: "Proxy" } }];
     const row = teams.find(team => team.id === fixture[`${side}_team_id`]);
     if (!row) throw httpError(404, "TEAM_NOT_FOUND");
     return [side, { user: { id: fixture[`${side}_user_id`], login: fixture[`${side}_login`] },
@@ -58,7 +60,7 @@ export function checkPreparationWrite(fixture, state, body, user) {
   if (fixture.match_kind !== "friendly" && (fixture.round_status !== "started" || Number(fixture.round_number) !== Number(fixture.current_round))) throw httpError(409, "ROUND_CLOSED_FOR_PLAYERS");
   if (fixture.result_status === "confirmed") throw httpError(409, "RESULT_ALREADY_CONFIRMED");
   if (Number(body.revision) !== state.revision) throw matchError("MATCH_REVISION");
-  const side = body.side || (fixture.home_user_id === user.id ? "home" : "away");
-  if (!SIDES.includes(side) || (!user.is_admin && fixture[`${side}_user_id`] !== user.id)) throw httpError(403, "FIXTURE_NOT_YOURS");
+  const side = body.side || (fixture.finals_proxy || fixture.home_user_id === user.id ? "home" : "away");
+  if (!SIDES.includes(side) || (fixture.finals_proxy && side === "away") || (!user.is_admin && fixture[`${side}_user_id`] !== user.id)) throw httpError(403, "FIXTURE_NOT_YOURS");
   return side;
 }

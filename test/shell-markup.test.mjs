@@ -10,7 +10,7 @@ import { initLocale } from "../src/core/i18n.mjs";
 import { ROUTE_NAMES } from "../src/core/routes.mjs";
 import { shellModel } from "../src/shell/navigation.mjs";
 import { renderAppHeader } from "../src/shell/app-header.mjs";
-import { renderLanguageSwitch, renderSideNav, renderSiteFooter } from "../src/shell/side-nav.mjs";
+import { renderLanguageSwitch, renderSideNav } from "../src/shell/side-nav.mjs";
 
 const coach = (team = { id: "t1", name: "Ashgrove Wardens" }) => shellModel({ route: { name: "teamRoster", params: {} }, user: { id: "u1", isAdmin: false }, team, raceTitle: "Human", place: 2 });
 const guest = shellModel({ route: { name: "season", params: {} }, user: null });
@@ -39,7 +39,7 @@ test("a team name a coach typed is text, not markup", () => {
   assert.equal(fragment.querySelector(".g-sidenav__name").textContent, HOSTILE);
 });
 
-test("the SideNav: team block, items with icons, language and the footer line", () => {
+test("the SideNav: team block, items with icons, language switch without a legal notice", () => {
   const fragment = mount(renderSideNav(coach(), { locale: "en", generatedAt: "2026-10-07T10:00:00Z" }));
   const team = fragment.querySelector("button.g-sidenav__team[data-team-switcher]");
   assert.equal(team.getAttribute("aria-haspopup"), "dialog");
@@ -47,7 +47,7 @@ test("the SideNav: team block, items with icons, language and the footer line", 
   assert.deepEqual(links.map((link) => link.getAttribute("href")), ["#/t/t1", "#/t/t1/roster", "#/t/t1/matches", "#/finals", "#/ref", "/play", "#/settings"]);
   assert.ok(links.every((link) => link.querySelector("svg.g-icon")));
   assert.equal(fragment.querySelector('.g-sidenav__link[aria-current="page"]').getAttribute("href"), "#/t/t1/roster");
-  assert.ok(fragment.querySelector('.g-site-footer a[href="#/legal"]'));
+  assert.equal(fragment.querySelector('a[href="#/legal"]'), null);
   assertCspSafe(fragment);
   assertStyled(fragment, ...SIDE, "button.css");
 });
@@ -84,7 +84,6 @@ test("text on the header band reads in every palette, and focus there is drawn i
   assertReadable("src/shell/app-header.css", ".g-tab", "color", ["--header"], 4.5);
   assertReadable("src/shell/app-header.css", ".g-appbar__sub", "color", ["--header"], 4.5);
   assertReadable("src/shell/side-nav.css", ".g-sidenav__link", "color", ["--header"], 4.5);
-  assertReadable("src/shell/side-nav.css", ".g-sidenav .g-site-footer", "color", ["--header"], 4.5);
   assert.deepEqual(valuesOf("src/shell/app-header.css", ".g-appbar :focus-visible", "outline-color"), ["var(--header-ink)"]);
   assert.deepEqual(valuesOf("src/shell/side-nav.css", ".g-sidenav :focus-visible", "outline-color"), ["var(--header-ink)"]);
   // The ring, the current tab's underline and the pill's letters are all header ink: a header lighter than that would lose them.
@@ -97,7 +96,7 @@ test("every shell stylesheet reaches the page, and every key is in both dictiona
   assertDictionaryCovers("src/shell/app-header.mjs", "src/shell/side-nav.mjs");
 });
 
-// What the brief's table cannot see: the targets, what the footer and the guest's button say, and that every model draws.
+// What the brief's table cannot see: the targets, what the guest's button says, and that every model draws.
 
 const HEADER_CSS = "src/shell/app-header.css";
 const SIDE_CSS = "src/shell/side-nav.css";
@@ -226,38 +225,12 @@ test("the sign-in link is a guest's: a coach has none, in the header or the Side
   assertStyled(guestSide, ...SIDE, "button.css");
 });
 
-test("the match block is markup another renderer drew, and sits above the language and the footer", () => {
+test("the match block is markup another renderer drew, and sits above the language switch", () => {
   const fragment = mount(renderSideNav(coach(), { locale: "en", matchHtml: '<div class="g-btn" id="match-card">Start</div>' }));
   const bottom = fragment.querySelector(".g-sidenav__bottom");
   assert.deepEqual(bottom.childNodes.filter((node) => node.nodeType === 1).map((node) => node.getAttribute("id") ?? node.getAttribute("class")), ["match-card", "g-sidenav__foot"]);
   assert.ok(bottom.querySelector(".g-sidenav__foot .g-lang"));
-  assert.ok(bottom.querySelector(".g-sidenav__foot .g-site-footer"));
-});
-
-test("the footer line: the date in the reader's format, the note, the legal link", () => {
-  const en = mount(renderSiteFooter({ generatedAt: "2026-10-07T12:00:00Z", locale: "en" })).querySelector(".g-site-footer");
-  assert.equal(en.textContent, "Updated 07/10/2026 · Unofficial fan-made league reference. Legal Information");
-  assert.equal(en.querySelector("a").getAttribute("href"), "#/legal");
-  initLocale("ru");
-  try {
-    const ru = mount(renderSiteFooter({ generatedAt: "2026-10-07T12:00:00Z", locale: "ru" })).querySelector(".g-site-footer");
-    assert.equal(ru.textContent, "Обновлено 07.10.2026 · Неофициальный фанатский справочник по лиге. Юридическая информация");
-  } finally {
-    initLocale("en");
-  }
-});
-
-test("a footer with no data date, or one that is not a date, says the rest and no date", () => {
-  for (const generatedAt of [undefined, "", "yesterday"]) {
-    const line = mount(renderSiteFooter({ generatedAt, locale: "en" })).querySelector(".g-site-footer");
-    assert.equal(line.textContent, "Unofficial fan-made league reference. Legal Information", String(generatedAt));
-  }
-});
-
-test("a SideNav asks for no date when nothing is loaded yet, and a locale that is not Russian is dated the English way", () => {
-  const side = mount(renderSideNav(coach(), { locale: "en" }));
-  assert.doesNotMatch(side.querySelector(".g-site-footer").textContent, /Updated/);
-  assert.match(mount(renderSiteFooter({ generatedAt: "2026-10-07T12:00:00Z", locale: "de" })).textContent, /^Updated 07\/10\/2026/);
+  assert.equal(bottom.querySelector(".g-site-footer"), null);
 });
 
 test("the language switch marks English too", () => {

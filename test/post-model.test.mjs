@@ -22,7 +22,7 @@ test("the steps as the side stands: done, on screen, current, later; a step aske
   assert.equal(model.passed, false);
   assert.deepEqual(model.steps.map((step) => step.state), ["done", "done", "current", "later", "later", "later", "later"]);
   assert.deepEqual(model.steps.map((step) => step.href), [postMatchUrl("g1", "result"), postMatchUrl("g1", "fans"), postMatchUrl("g1", "players"), null, null, null, null]);
-  assert.deepEqual(model.steps.map((step) => step.label), ["Score", "Income", "Players", "Roster", "Treasury", "Next", "Summary"]);
+  assert.deepEqual(model.steps.map((step) => step.label), ["Score", "Income", "Players", "Team", "Treasury", "Next", "Summary"]);
   assert.equal(model.readonly, false);
   // Back on the score: passed, read only, on screen.
   const back = modelOf(state, "result");
@@ -94,7 +94,7 @@ test("the frame's words: a phone's title and sub, a desk's band, back to the tea
     assert.equal(russian.title, "После матча");
     assert.equal(russian.sub, "Тур 7 · Mock Team 2–1 Mock Rivals");
     assert.equal(russian.deskTitle, "После матча · тур 7");
-    assert.deepEqual(russian.steps.map((step) => step.label), ["Счёт", "Доход", "Игроки", "Состав", "Казна", "Дальше", "Итог"]);
+    assert.deepEqual(russian.steps.map((step) => step.label), ["Счёт", "Доход", "Игроки", "Команда", "Казна", "Дальше", "Итог"]);
     assert.equal(russian.footer.label, "Далее: игроки");
   } finally {
     initLocale("en");
@@ -136,7 +136,7 @@ test("the opponent's line on each step", () => {
   const behind = reach(both, { home: 3, away: 2 });
   assert.deepEqual(line(behind, "roster"), ["step", "The opponent is on «Players»", false], "PostRoster.html: behind, the warning's dot");
   const ahead = reach(both, { home: 2, away: 3 });
-  assert.deepEqual(line(ahead, "players"), ["step", "The opponent is on «Roster»", true], "ahead: done");
+  assert.deepEqual(line(ahead, "players"), ["step", "The opponent is on «Team»", true], "ahead: done");
   const review = reach(both, { home: 6, away: 6 });
   assert.deepEqual(line(review, "review"), ["confirmWaiting", "Waiting for the opponent to confirm", false]);
   assert.deepEqual(line(reach(review, { home: 6, away: 7 }), "review"), ["confirmed", "The opponent confirmed the summary", true]);
@@ -212,5 +212,5 @@ test("every key in both dictionaries, the steps' and the opponent's by their set
     for (const key of Object.keys(words).filter((key) => key.startsWith("after."))) assert.ok(dictionary(locale === "en" ? "ru" : "en")[key], `${key} in both`);
   }
   assert.ok(Object.isFrozen(POST_OPPONENT_STATES));
-  assert.deepEqual(words(frame(modelOf(agreed(begin()))), ".g-prep__dotlabel"), ["Score", "Income", "Players", "Roster", "Treasury", "Next", "Summary"]);
+  assert.deepEqual(words(frame(modelOf(agreed(begin()))), ".g-prep__dotlabel"), ["Score", "Income", "Players", "Team", "Treasury", "Next", "Summary"]);
 });

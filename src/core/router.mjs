@@ -30,7 +30,7 @@ import { renderTeamManage } from "../screens/team/manage/index.mjs";
 import { renderTeamRoster } from "../screens/team/roster/index.mjs";
 import { renderTeamPlayer } from "../screens/team/player/index.mjs";
 import { renderSettings } from "../screens/settings/index.mjs";
-import { renderLegal, renderOverviewArticle, renderReferencePage } from "../screens/ref/article.mjs";
+import { renderOverviewArticle, renderReferencePage } from "../screens/ref/article.mjs";
 import { renderRef } from "../screens/ref/index.mjs";
 import { renderRefSection } from "../screens/ref/list.mjs";
 import { renderTeams } from "../screens/teams/index.mjs";
@@ -97,7 +97,6 @@ const screens = {
   adminUserProfile: ({ userId }) => renderAdminCoach(userId),
   administration: () => renderAdminCoaches(),
   adminSeason: ({ tab }) => renderAdminSeason(tab),
-  legal: () => renderLegal(),
   page: ({ slug }) => renderReferencePage(slug),
   league: ({ league }) => renderReferencePage("leagues", { league }),
 };

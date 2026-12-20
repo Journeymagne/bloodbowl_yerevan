@@ -7,8 +7,10 @@
  * writeSavedTeam, which is where a stale write is refused.
  */
 import { isDeepStrictEqual } from "node:util";
-import { validAdminEdit } from "../../src/domain/roster/admin-edit.mjs";
 import { pool } from "../db/pool.mjs";
+import { validAdminEdit } from "../../src/domain/roster/admin-edit.mjs";
+import { withTransaction } from "../db/transaction.mjs";
+import { claimBye, PENDING_FINALS_BYES } from "../finals/bye.mjs";
 import { httpError, readJson, sendJson } from "../http/responses.mjs";
 import { errorPayload } from "../http/errors.mjs";
 import { currentUser } from "../auth/session.mjs";
@@ -17,7 +19,7 @@ import { blockingViolations, checkRoster, normalizeDraft, rosterRefusal, teamByS
 import { MAX_SPP_EDIT_STEPS, VALIDATION_CODES } from "../../src/domain/roster/validate.mjs";
 import { classifyTreasuryChange } from "../../src/domain/roster/ledger.mjs";
 import { stageViolations } from "../../src/domain/roster/stage.mjs";
-import { coachTeam, COACH_TEAM_COLUMNS, hasSeasonHistory, hasFriendlyGames, readPublicTeam } from "../api/team-queries.mjs";
+import { COACH_TEAM_COLUMNS, coachTeam, hasSeasonHistory, hasFriendlyGames, readPublicTeam } from "../api/team-queries.mjs";
 import { writeLedgerEntries } from "../api/team-ledger.mjs";
 import { refuseSiteRolls, settleRosterRolls } from "../api/dice-rolls.mjs";
 import { UUID_SOURCE } from "../api/team-access.mjs";
@@ -27,6 +29,7 @@ import { sppEdits } from "../../src/domain/post-match/events.mjs";
 import { handleTeamResourceRoutes } from "./team-resources.mjs";
 
 const TEAM = new RegExp(`^/api/teams/(${UUID_SOURCE})$`, "i");
+const FINALS_BYE = new RegExp(`^/api/teams/(${UUID_SOURCE})/finals-bye/(${UUID_SOURCE})$`, "i");
 
 /** Answer, and say the request is handled — the chain stops at the first true. */
 function send(response, status, payload) {
@@ -34,7 +37,11 @@ function send(response, status, payload) {
   return true;
 }
 
-// Keep the commissioner-set cost and skills intact across coach saves and contract renewals.
+/** The same, for a refusal the client can translate. */
+function sendError(response, status, code, params) {
+  return send(response, status, errorPayload(code, params));
+}
+
 function protectAdminEdits(before, after) {
   const current = new Map((before.players ?? []).filter(Boolean).map(p => [String(p.id), p]));
   for (const player of after.players) {
@@ -44,9 +51,24 @@ function protectAdminEdits(before, after) {
   }
 }
 
-/** The same, for a refusal the client can translate. */
-function sendError(response, status, code, params) {
-  return send(response, status, errorPayload(code, params));
+async function assignBye(request, response, [, teamId, pairingId]) {
+  const user = await currentUser(request);
+  if (!user) return sendError(response, 401, "NOT_AUTHORIZED");
+  const body = await readJson(request);
+  const team = await withTransaction(client => claimBye(client, teamId, pairingId, user, body));
+  return send(response, 200, { team });
+}
+
+async function getTeam(request, response, id) {
+  const user = await currentUser(request);
+  if (!user) return sendError(response, 401, "NOT_AUTHORIZED");
+  const result = await pool.query(
+    `SELECT ${COACH_TEAM_COLUMNS}, ${PENDING_FINALS_BYES} FROM saved_teams WHERE id = $1 AND user_id = $2`, [id, user.id],
+  );
+  if (!result.rows[0]) return sendError(response, 404, "TEAM_NOT_FOUND");
+  const team = coachTeam(result.rows[0]);
+  if (result.rows[0].pending_byes) team.finalsByes = result.rows[0].pending_byes;
+  return send(response, 200, { team });
 }
 
 /**
@@ -83,17 +105,11 @@ export async function handleTeamRoutes(request, response, url) {
   }
 
   // A UUID or no route: anything else would reach `::uuid` and come back as a 500 (22P02).
+  const bye = request.method === "POST" && url.pathname.match(FINALS_BYE);
+  if (bye) return assignBye(request, response, bye);
+
   const teamMatch = url.pathname.match(TEAM);
-  if (teamMatch && request.method === "GET") {
-    const user = await currentUser(request);
-    if (!user) return sendError(response, 401, "NOT_AUTHORIZED");
-    const result = await pool.query(
-      `SELECT ${COACH_TEAM_COLUMNS} FROM saved_teams WHERE id = $1 AND user_id = $2`,
-      [teamMatch[1], user.id],
-    );
-    if (!result.rows[0]) return sendError(response, 404, "TEAM_NOT_FOUND");
-    return send(response, 200, { team: coachTeam(result.rows[0]) });
-  }
+  if (teamMatch && request.method === "GET") return getTeam(request, response, teamMatch[1]);
 
   if (teamMatch && request.method === "PATCH") {
     const user = await currentUser(request);

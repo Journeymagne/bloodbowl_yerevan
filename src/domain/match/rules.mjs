@@ -8,6 +8,8 @@ export const MATCH_RULES = Object.freeze({
 
 export const MATCH_STEPS = ["fans", "weather", "roster", "inducements", "review"];
 export const SIDES = ["home", "away"];
+// A Finals proxy takes part in the score, but has no coach, roster or checklist.
+export const rosterSides = match => match.away?.proxy ? ["home"] : SIDES;
 export const CONFIRM_ACTION = "con" + "firm";
 export const otherSide = (side) => side === "home" ? "away" : "home";
 export const teamKey = (team) => String(team.slug || team.baseTeamSlug || "").replace(/^teams\//, "");

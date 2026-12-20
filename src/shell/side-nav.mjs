@@ -1,6 +1,6 @@
 /**
  * The desktop SideNav: the team (or the league, for a guest), the places to
- * go, and at the bottom the match card, the language and the footer line.
+ * go, and at the bottom the match card and the language switch.
  *
  * Like the header it draws the model that shell/navigation.mjs builds and
  * decides nothing. The caller puts the result in `#side-nav` (class
@@ -16,9 +16,6 @@ import { assertLinkHref } from "../ui/markup.mjs";
 import { renderCrest } from "./crest.mjs";
 import { renderTeamLogo } from "../ui/team-logo.mjs";
 
-/** The legal page has no builder in core/routes.mjs; this is the one link to it. */
-const LEGAL_URL = "#/legal";
-
 /** The languages the switch offers, in the order it draws them: the code the app takes and the letters on the button. */
 const LANGUAGES = [["ru", "RU"], ["en", "EN"]];
 
@@ -33,24 +30,6 @@ export function renderLanguageSwitch(locale) {
   const label = escapeHtml(t("settings.language"));
   const buttons = LANGUAGES.map(([code, letters]) => `<button type="button" class="g-lang__item" data-locale-switch="${code}" aria-pressed="${code === locale}">${letters}</button>`).join("");
   return `<div class="g-lang" role="group" aria-label="${label}"><span class="g-lang__label" aria-hidden="true">${label}</span>${buttons}</div>`;
-}
-
-/** The day the data was built, the way the reader writes dates; nothing for a stamp that is not one. */
-function dataDate(generatedAt, locale) {
-  const date = new Date(generatedAt);
-  return generatedAt && !Number.isNaN(date.getTime()) ? date.toLocaleDateString(locale === "ru" ? "ru-RU" : "en-GB") : "";
-}
-
-/**
- * The one quiet line: when the data was built (once it is loaded), that the
- * league is a fan's reference, and the way to the legal page.
- *
- * @param {{generatedAt?: string, locale: string}} props `generatedAt` is the ISO stamp the build left in the data
- */
-export function renderSiteFooter({ generatedAt = "", locale }) {
-  const date = dataDate(generatedAt, locale);
-  const updated = date ? `${escapeHtml(t("footer.updated"))} ${escapeHtml(date)} · ` : "";
-  return `<p class="g-site-footer">${updated}${escapeHtml(t("footer.unofficialNote"))} <a href="${LEGAL_URL}">${escapeHtml(t("footer.legalLink"))}</a></p>`;
 }
 
 /**
@@ -78,14 +57,14 @@ function renderLink({ label, href, icon, current }) {
  * The content of `#side-nav` for a model. Empty for a `bare` page.
  *
  * @param {ReturnType<typeof import("./navigation.mjs").shellModel>} model
- * @param {{matchHtml?: string, locale: string, generatedAt?: string}} props
+ * @param {{matchHtml?: string, locale: string}} props
  *   `matchHtml` is the match card, markup from its own renderer; `locale` is
- *   the page's language; `generatedAt` is the stamp for the footer's date
+ *   the page's language
  */
-export function renderSideNav(model, { matchHtml = "", locale, generatedAt = "" }) {
+export function renderSideNav(model, { matchHtml = "", locale }) {
   if (model.mode === "bare") return "";
   const login = model.mode === "guest" ? `<div class="g-sidenav__login">${renderButton({ label: t("auth.toLogin"), href: authUrl(), block: true })}</div>` : "";
   return renderTeamBlock(model.brand)
     + `<nav class="g-sidenav__nav" aria-label="${escapeHtml(t("shell.sections"))}">${model.side.map(renderLink).join("")}</nav>`
-    + `<div class="g-sidenav__bottom">${matchHtml}${login}<div class="g-sidenav__foot">${renderLanguageSwitch(locale)}${renderSiteFooter({ generatedAt, locale })}</div></div>`;
+    + `<div class="g-sidenav__bottom">${matchHtml}${login}<div class="g-sidenav__foot">${renderLanguageSwitch(locale)}</div></div>`;
 }

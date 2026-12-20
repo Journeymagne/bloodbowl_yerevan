@@ -96,6 +96,8 @@ export function coach({ teamAnswer = team(), events = [] } = {}) {
   api.reply("GET /api/teams/t1/events", 200, { events, revision: teamAnswer.revision });
   api.reply("GET /api/teams/t1/fallen", 200, { fallen: [] });
   api.reply("GET /api/games", 200, { games: [], currentGames: [] });
+  api.reply("GET /api/games/g2/preparation", 200, { fixture: { id: "g2" }, preparation: { status: "in_progress", home: { team: teamAnswer }, away: { team: { id: "r1" } } },
+    snapshots: { home: { team: teamAnswer, players: [], fanFactor: 4 } } });
   api.reply("GET /api/teams/t1/getting-even?pairing=g2", 200, {
     own: "home", players: [], gamesPlayed: 0, decisions: [], injuries: currentInjuryEvents(events),
   });

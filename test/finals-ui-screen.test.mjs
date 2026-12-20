@@ -107,6 +107,7 @@ test("The score sheet requires a shootout on a tie and sends each pair in order 
   const rolls = [];
   for (let i = 0; i < 4; i++) {
     assert.ok(root.querySelector('[data-finals-action="result"]').hasAttribute("disabled"));
+    assert.equal(root.querySelectorAll('[data-auto-roll="6"]').length, 2);
     for (const [side, dice] of [["home", 4], ["away", 2]]) {
       const select = root.querySelector(`[data-face="${side}"]`);
       select.value = String(dice);
@@ -114,6 +115,7 @@ test("The score sheet requires a shootout on a tie and sends each pair in order 
     }
     rolls.push({ home: 4, away: 2 });
   }
+  assert.equal(root.querySelector("[data-auto-roll]"), null);
   click('[data-finals-action="result"]');
   await settle();
   assert.equal(api.calls.at(-1).key, "GET /api/games");
@@ -253,6 +255,89 @@ test("Draft swaps stay within the same draw, change tables and include the team 
   assert.deepEqual(api.calls.filter(c => c.key.endsWith("/swap")).at(-1).body,
     { revision: 8, entryId: "e8", otherEntryId: "e10" });
   assert.equal(root.querySelector("[data-undo-swap]"), null);
+});
+
+test("Swiss opponents can be split, changed and paired again in the draft, even with only one Swiss table", async context => {
+  const swiss = { ...pair, id: "s1", slot: null, tableNumber: 5, homeEntryId: "e8", awayEntryId: "e1" };
+  const proxy = { ...swiss, awayEntryId: null, proxy: true };
+  const bye = { ...swiss, id: "s2", tableNumber: 6, homeEntryId: "e1", awayEntryId: null };
+  const draft = (revision, ...tables) => ({ ...live, finals: { ...finals, revision, canSwap: true,
+    rounds: [{ roundNumber: 1, status: "draft", pairings: [pair, ...tables] }] } });
+  const save = '[data-finals-action="opponent"]';
+  const submit = async (response, payload) => {
+    api.reply("POST /api/finals/f/opponent", 200, response);
+    assert.equal(root.querySelector(save).hasAttribute("disabled"), false);
+    click(save);
+    await settle();
+    assert.deepEqual(api.calls.filter(c => c.key.endsWith("/opponent")).at(-1).body, payload);
+    assert.equal(root.querySelector("dialog"), null);
+  };
+  await manage(context, draft(7, swiss));
+  assert.equal(root.querySelector("[data-swap-team]"), null);
+  assert.equal(root.querySelector('[data-edit-opponent="p1"]'), null);
+  click('[data-edit-opponent="s1"]');
+  assert.match(root.querySelector("dialog").textContent, /new table.*Team 8.*Team 1.*1–0.*2 MVP/);
+  fill("[data-opponent]", "proxy");
+  assert.ok(root.querySelector(save).hasAttribute("disabled"));
+  fill("[data-other-opponent]", "bye");
+  await submit(draft(8, proxy, bye), { revision: 7, pairingId: "s1", entryId: "e8", mode: "proxy", otherMode: "bye" });
+  assert.match(root.querySelector('[data-swap-team="e8"]').getAttribute("aria-label"), /Proxy/);
+  assert.match(root.querySelector('[data-swap-team="e1"]').getAttribute("aria-label"), /BYE/);
+  click('[data-swap-team="e8"]');
+  assert.ok(root.querySelector('[data-swap-team="e1"]').hasAttribute("data-swap-target"));
+  click('[data-edit-opponent="s2"]');
+  assert.ok(root.querySelector(save).hasAttribute("disabled"));
+  assert.equal(root.querySelector("[data-other-opponent]"), null);
+  fill("[data-opponent]", "proxy");
+  await submit(draft(9, proxy, { ...bye, proxy: true }), { revision: 8, pairingId: "s2", entryId: "e1", mode: "proxy" });
+  click('[data-edit-opponent="s1"]');
+  assert.match(root.querySelector("[data-opponent]").textContent, /Table 6.*Team 1/);
+  assert.doesNotMatch(root.querySelector("[data-opponent]").textContent, /Team [078]/);
+  fill("[data-opponent]", "pair:s2");
+  await submit(draft(10, swiss), { revision: 9, pairingId: "s1", entryId: "e8", mode: "pair", otherPairingId: "s2" });
+  assert.equal(root.querySelectorAll("[data-edit-opponent]").length, 1);
+});
+
+test("A coach opens their proxy match or roster from a new BYE. Earlier BYEs have no award", async () => {
+  const proxy = { ...pair, slot: null, awayEntryId: null, proxy: true };
+  const bye = { ...proxy, proxy: false, homePoints: 3, resultStatus: "confirmed" };
+  const award = { ...bye, byeAwarded: true, homeTouchdowns: 1, awayTouchdowns: 0 };
+  state.auth.currentUser = { id: "u0" };
+  for (const match of [proxy, bye, award]) {
+    api.reply("GET /api/finals", 200, { ...live, finals: { ...finals, rounds: [{ ...finals.rounds[0], pairings: [match] }] } });
+    await renderFinals();
+    assertCspSafe(root);
+    assert.equal(root.querySelector("[data-edit-opponent]"), null);
+    assert.equal(root.querySelectorAll('a[href="#/games/p1"]').length, match.proxy ? 2 : 0);
+    assert.equal(root.querySelectorAll('a[href="#/t/t0/roster"]').length, match.byeAwarded ? 1 : 0);
+    const row = root.querySelector("[data-pair-row]").textContent;
+    assert.match(row, match.proxy ? /Proxy/ : /BYE/);
+    if (match.byeAwarded) assert.match(row, /1–0.*2 MVP/);
+    else assert.doesNotMatch(row, /MVP/);
+    releaseCurrentScreen();
+  }
+});
+
+test("An unfinished proxy game counts as pending and supports the result and force sheets", async context => {
+  const proxy = { ...pair, slot: null, awayEntryId: null, proxy: true };
+  const started = { ...proxy, id: "live", tableNumber: 2, homeEntryId: "e8", preparationStatus: "in_progress" };
+  const running = { ...live, finals: { ...finals, rounds: [{ ...finals.rounds[0], pairings: [proxy, started] }] } };
+  await manage(context, running);
+  assert.match(root.textContent, /Waiting for confirmed results · 2/);
+  click('[data-edit-score="p1"]');
+  assert.match(root.querySelector("dialog").textContent, /Team 0.*Proxy/);
+  click("[data-sheet-close]");
+  click('[data-force-score="live"]');
+  assert.match(root.querySelector("dialog").textContent, /Team 8.*Proxy/);
+  fill("#finals-reason", "timeout", "input");
+  fill('[data-score-field="homeTouchdowns"]', "0", "input");
+  fill('[data-score-field="awayTouchdowns"]', "2", "input");
+  api.reply("POST /api/finals/f/force", 200, running);
+  globalThis.confirm = message => /Proxy/.test(message);
+  click('[data-finals-action="force"]');
+  await settle();
+  assert.deepEqual(api.calls[1].body, { revision: 7, reason: "timeout", pairingId: "live", mode: "played",
+    homeTouchdowns: 0, awayTouchdowns: 2, homeCasualties: 0, awayCasualties: 0 });
 });
 
 test("Swaps wait for the server and drop the selection if another admin has started the round", async context => {

@@ -184,6 +184,8 @@ test("the effects appear once a prayer is bought, and read back as the form send
   const form = mount(effectsMarkup(model)).querySelector("form[data-prep-effects]");
   assert.equal(form.querySelector("h3").textContent, "Prayers and effects");
   assert.deepEqual(words(form, ".g-prep-effects__title"), ["Prayer 1", "Prayer 2"]);
+  assert.equal(form.querySelectorAll('[data-auto-roll="16"]').length, 2);
+  assert.equal(form.querySelectorAll('[data-auto-roll="players"]').length, 1);
   const result = form.querySelector('select[name="prayer-0-roll"]');
   assert.ok(result.hasAttribute("data-prep-prayer"));
   assert.equal(result.querySelector("option[selected]").getAttribute("value"), "3");
@@ -210,11 +212,29 @@ test("the effects appear once a prayer is bought, and read back as the form send
     rookies: { first: 2, second: null, rowIndex: 0 },
   });
   assert.deepEqual(effectsFromForm(new FormData(), {}, 1), { prayers: [{ roll: null, targets: [], count: null, skill: "" }], markTarget: "", rookies: { first: null, second: null, rowIndex: 0 } });
+  const changed = effectsFromForm(values, { prayers: [{ roll: 16 }, { roll: 16, targets: ["ash-2"] }] }, 2);
+  assert.deepEqual(changed.prayers, [{ roll: 6, targets: [], count: null, skill: "" }, { roll: 16, targets: ["ash-1"], count: null, skill: "" }]);
   // Closed with the basket.
   const lockedPayload = payloadAt([...THEY_BOUGHT, buy("nuffles-prayers"), ["home", { type: "effects", effects: { prayers: [{ roll: 12, targets: [] }] } }], ["home", { type: "lock-basket" }]]);
   const closed = mount(effectsMarkup(prepModel(lockedPayload, "home", "inducements", { data })));
   assert.ok(closed.querySelector('select[name="prayer-0-roll"]').hasAttribute("disabled"));
+  assert.equal(closed.querySelector("[data-auto-roll]"), null);
   assert.ok(!closed.querySelector('button[type="submit"]'));
+});
+
+test("only random prayer targets get Auto-roll, with independent dice for Bad Habits and Rowdy Rookies", () => {
+  const model = modelAt([...THEY_BOUGHT, buy("nuffles-prayers")]);
+  const effects = model.inducements.effects;
+  effects.rookies = true;
+  const targetKeys = new Set();
+  for (const roll of [3, 4, 5, 6, 7, 8, 16]) {
+    effects.current = { prayers: [{ roll, targets: [] }] };
+    const card = mount(effectsMarkup(model));
+    assert.equal(card.querySelectorAll('[data-auto-roll="3"]').length, roll === 6 ? 3 : 2);
+    assert.equal(Boolean(card.querySelector('[data-auto-roll="players"]')), ![4, 5].includes(roll));
+    targetKeys.add(card.querySelector("[data-prep-prayer-target]").getAttribute("data-key"));
+  }
+  assert.equal(targetKeys.size, 7, "a new prayer replaces the old target select and its browser selection");
 });
 
 test("the bar is a class, never a style", () => {

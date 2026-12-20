@@ -34,6 +34,7 @@ export const API_ERRORS = Object.freeze({
   SEASON_PENDING: "Finish all pending matches and confirmations first.",
   SEASON_REGISTRATION: "Re-draft is only available during registration.",
   FINALS_NOT_FOUND: "This Finals tournament is unavailable.",
+  FINALS_BYE_UNAVAILABLE: "There are no pending MVP awards for this bye.",
   FINALS_LOCKED: "Check the current Finals round, outstanding results and active participants.",
   FINALS_SEASON_LOCKED: "The regular season is locked for Finals.",
   FINALS_INVALID: "Check the entries, round limit and score. A draw requires a shootout won by four rolls.",

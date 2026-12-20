@@ -1,3 +1,4 @@
+import { withAutoRoll } from "../../ui/auto-roll.mjs";
 import { escapeHtml } from "../../core/dom.mjs";
 import { t } from "../../core/i18n.mjs";
 import { scoreShootout } from "../../domain/post-match/shootout.mjs";
@@ -6,6 +7,8 @@ import { renderCallout } from "../../ui/callout.mjs";
 import { renderSegmentedControl } from "../../ui/segmented-control.mjs";
 import { renderSheet } from "../../ui/sheet.mjs";
 import { renderTextField } from "../../ui/text-field.mjs";
+import { teamName } from "./admin.mjs";
+import { opponentLabel } from "./board.mjs";
 
 const sides = ["home", "away"];
 const fields = ["homeTouchdowns", "awayTouchdowns", "homeCasualties", "awayCasualties"];
@@ -70,7 +73,10 @@ function diceMarkup(names, draft) {
   const series = scoreShootout(draft.rolls);
   const number = series.rolls.length + 1;
   const dice = [1, 2, 3, 4, 5, 6].map((face) => [face, face]);
-  const next = sides.map((side) => choose(`data-face="${side}"`, t("finals.roll", { number, team: names[side] }), dice, draft.next[side]));
+  const next = sides.map((side) => {
+    const label = t("finals.roll", { number, team: names[side] });
+    return withAutoRoll(choose(`data-face="${side}"`, label, dice, draft.next[side]), 6, label);
+  });
   const pair = series.winner ? renderCallout({ title: t("finals.seriesWinner", { team: names[series.winner] }) })
     : `<div class="g-finals__fields">${next.join("")}</div>`;
   const rolls = series.rolls.map(({ home, away }) => `${home}–${away}`).join(" · ");
@@ -99,7 +105,7 @@ export function actionReason(draft) {
 }
 
 function editorMarkup({ action, title, sub, content = "", draft, busy, error, disabled = false }) {
-  const decision = action !== "result";
+  const decision = ["rollback", "reopen", "force"].includes(action);
   const reason = decision ? renderTextField({ id: "finals-reason", name: "reason", label: t("finals.reason"),
     value: draft.reason, required: true, multiline: true, readonly: busy, help: t("finals.reasonHelp"),
     error: draft.reason && !actionReason(draft) ? t("error.FINALS_REASON") : "" }) : "";
@@ -118,8 +124,42 @@ export function decisionMarkup({ action, draft }, finals, busy, error) {
   return editorMarkup({ action, title, sub: finals.name, content, draft, busy, error });
 }
 
+export function opponentEditor(pair, pairs, entries) {
+  const others = pair.awayEntryId ? [] : pairs.filter(other =>
+    !other.slot && !other.awayEntryId && other.id !== pair.id && !entries.find(e => e.id === other.homeEntryId)?.withdrawnAt);
+  const mode = pair.awayEntryId ? "" : pair.proxy ? "proxy" : "bye";
+  return { action: "opponent", pair, others, draft: { mode, otherMode: "" } };
+}
+
+export function opponentBody({ pair, others, draft }) {
+  const { mode, otherMode } = draft;
+  const base = { pairingId: pair.id, entryId: pair.homeEntryId };
+  const choices = ["bye", "proxy"];
+  if (pair.awayEntryId) {
+    return choices.includes(mode) && choices.includes(otherMode) ? { ...base, mode, otherMode } : null;
+  }
+  if (others.some(other => mode === `pair:${other.id}`)) return { ...base, mode: "pair", otherPairingId: mode.slice(5) };
+  return choices.includes(mode) && mode !== (pair.proxy ? "proxy" : "bye") ? { ...base, mode } : null;
+}
+
+export function opponentMarkup(sheet, entries, busy, error) {
+  const { pair, others, draft } = sheet;
+  const name = id => teamName(entries.find(entry => entry.id === id));
+  const table = item => t("finals.swapTable", { table: item.tableNumber });
+  const options = ["bye", "proxy"].map(mode => [mode, opponentLabel(mode)]);
+  const matches = others.map(other => [`pair:${other.id}`, `${table(other)} · ${name(other.homeEntryId)}`]);
+  const home = choose("data-opponent", name(pair.homeEntryId), [...options, ...matches], draft.mode);
+  const away = pair.awayEntryId ? choose("data-other-opponent", name(pair.awayEntryId), options, draft.otherMode) : "";
+  const intro = away ? t("finals.splitHint") : others.length ? t("finals.pairHint") : "";
+  const content = (intro ? `<p>${escapeHtml(intro)}</p>` : "") + home + away
+    + `<p>${escapeHtml(t("finals.byeHint"))}</p><p>${escapeHtml(t("finals.proxyHint"))}</p>`;
+  return editorMarkup({ action: sheet.action, title: t("finals.opponent"), sub: table(pair),
+    content, busy, error, disabled: !opponentBody(sheet) });
+}
+
 function sideNames(pair, entries) {
   const teams = sides.map((side) => entries.find((entry) => entry.id === pair[`${side}EntryId`]));
+  if (pair.proxy) return { home: teamName(teams[0]), away: t("finals.proxy") };
   const duplicate = teams[0].team.name.trim().toLowerCase() === teams[1].team.name.trim().toLowerCase();
   return Object.fromEntries(teams.map(({team, user}, index) => [sides[index],
     duplicate ? t("adminSeason.entryOption", { team: team.name, coach: user.login }) : team.name]));

@@ -69,7 +69,6 @@ body { min-height: 100vh; display: flex; flex-direction: column; background: var
 .m-tip-list dt { font-size: 15px; font-weight: 700; }
 .m-tip-list dd { margin: 2px 0 0; font-size: 14px; line-height: 1.4; color: var(--muted); }
 
-.m-footer { padding: 16px; text-align: center; font-size: 12px; color: var(--muted); }
 
 @media (min-width: 901px) {
   .m-header { padding: 28px 48px; gap: 14px; }

@@ -21,6 +21,7 @@
  * - An administrator's side (`prep-side`): the page is the other side's, its drafts dropped. A press on what is closed
  *   (`aria-disabled`) says why. The width crossing 900px draws the other form, the focus kept or on the title.
  */
+import { wireAutoRolls } from "../../ui/auto-roll.mjs";
 import { toast } from "../../components/toast.mjs";
 import { drawKeepingFocus, listenerGroup } from "../../core/dom.mjs";
 import { t } from "../../core/i18n.mjs";
@@ -89,7 +90,7 @@ function actionOf(screen, model, type) {
 async function act(visit, screen, action) {
   const model = screen.model();
   if (action === "unlock-result") {
-    if (!await ask(t("after.changeAsk"))) return;
+    if (!await ask(t(model.other.proxy ? "after.proxyScore" : "after.changeAsk"))) return;
     visit.ui.unlocked = true;
     screen.draw();
     return;
@@ -132,6 +133,14 @@ function wireFrame(visit, screen, events) {
     if (visit.ui.busy || model.readonly || model.step !== "shootout") return;
     const roll = Number(button.getAttribute("data-shootout-face"));
     const attempt = model.post.shootout.rolls.length + 1;
+    if (model.post.away.proxy) {
+      if (!button.hasAttribute("data-proxy-roll")) return screen.keep("shootout", roll);
+      const own = screen.draftOf("shootout", model);
+      if (own && await ask(t("shootout.proxyConfirm", { own, roll }))) {
+        await screen.send({ type: "shootout", via: "table", attempt, roll: own, proxyRoll: roll });
+      }
+      return;
+    }
     if (await ask(t("shootout.confirm", { roll }))) await screen.send({ type: "shootout", via: "table", attempt, roll });
   });
 }
@@ -167,9 +176,43 @@ function wireKept(screen, events) {
   events.own(radios("[data-after-captain]", "data-captain", (captain) => keep("next", { captain })));
 }
 
-/** The Players step: the MVP, the injuries, a veteran's die, the sheet's counters — each a write of the step's draft. */
+/** Nominations stay local until the server rolls the D3. */
+function wireMvpDraw(visit, screen, events) {
+  const ui = visit.ui;
+  events.on("click", "[data-after-nominate]", () => {
+    if (ui.rollingMvp || screen.model().readonly) return;
+    ui.nominees = ui.nominees ? null : [];
+    screen.draw();
+  });
+  events.on("click", "[data-after-clear-mvp]", (_, button) => {
+    screen.players({ kind: "mvp", playerId: button.getAttribute("data-after-clear-mvp"), on: false });
+  });
+  events.on("click", "[data-after-candidate]", (_, button) => {
+    if (!ui.nominees || ui.rollingMvp || screen.model().readonly) return;
+    const id = button.getAttribute("data-after-candidate");
+    if (ui.nominees.includes(id)) ui.nominees = ui.nominees.filter(item => item !== id);
+    else if (ui.nominees.length < 3) ui.nominees = [...ui.nominees, id];
+    screen.draw();
+  });
+  events.on("click", "[data-after-roll-mvp]", async () => {
+    const model = screen.model();
+    if (ui.busy || ui.rollingMvp || ui.drafts.players || ui.nominees?.length !== 3 || model.readonly || model.step !== "players") return;
+    ui.rollingMvp = true;
+    try {
+      const action = { type: "roll-mvp", candidates: ui.nominees, slot: model.post[model.sideName].mvps.length };
+      const answer = screen.send(action);
+      screen.draw();
+      await answer;
+    } finally {
+      ui.rollingMvp = false;
+    }
+  });
+}
+
+/** The Players step: manual MVP, injuries, veteran dice and counters share a draft. */
 function wirePlayers(visit, screen, events) {
   const { players } = screen;
+  wireMvpDraw(visit, screen, events);
   events.own(radios('.g-after__mvp[role="radiogroup"]', "data-after-mvp", (playerId) => players({ kind: "mvp", playerId, on: true })));
   events.on("click", "[data-after-mvp][aria-pressed]", (event, button) => {
     if (!closed(button)) players({ kind: "mvp", playerId: button.getAttribute("data-after-mvp"), on: button.getAttribute("aria-pressed") !== "true" });
@@ -281,6 +324,7 @@ function wireCommon(visit, screen, events, advance) {
     });
   });
   events.own(wireSegmentedControls(view, (side) => {
+    visit.ui.nominees = null;
     visit.sideName = side;
     Object.assign(visit.ui, { error: "", drafts: { result: null, fans: null, players: null, finance: null, next: null }, playersWaiting: false, unlocked: false, sheet: null, opener: null });
     screen.draw();
@@ -305,6 +349,7 @@ function wireCommon(visit, screen, events, advance) {
  */
 export function wirePost(visit, screen) {
   const events = listenerGroup(view);
+  events.own(wireAutoRolls(view));
   wireFrame(visit, screen, events);
   wireScore(screen, events);
   wireKept(screen, events);

@@ -114,7 +114,7 @@ test("the plain screens match by name", () => {
   assert.deepEqual(matchRoute("home"), { name: "home", params: {} });
   assert.deepEqual(matchRoute("season"), { name: "season", params: { tab: "" } });
   assert.deepEqual(matchRoute("administration"), { name: "administration", params: {} });
-  assert.deepEqual(matchRoute("legal"), { name: "legal", params: {} });
+  assert.deepEqual(matchRoute("legal"), { name: "page", params: { slug: "legal" } });
 });
 
 test("a season tab in the hash is carried as a param", () => {
@@ -274,7 +274,7 @@ test("a guest who leaves the sign-in screens for another page is not brought bac
   const remembered = { ...guest, returnTo: "#/t/t1/roster" };
   assert.deepEqual(resolveRedirect("login", remembered), { target: null, returnTo: "#/t/t1/roster" });
   assert.deepEqual(resolveRedirect("register", remembered), { target: null, returnTo: "#/t/t1/roster" });
-  for (const route of ["home", "season", "ref", "ref/skills", "skills/block", "legal", "settings"]) {
+  for (const route of ["home", "season", "ref", "ref/skills", "skills/block", "settings"]) {
     assert.deepEqual(resolveRedirect(route, remembered), { target: null, returnTo: "" }, route);
   }
   // An old address hands it on to the page it leads to, which drops it.
@@ -295,7 +295,7 @@ test("a sign-in screen is never the address to come back to", () => {
 });
 
 test("a guest may open the public pages, and every coach page asks for a session", () => {
-  for (const route of ["home", "login", "register", "settings", "season", "season/standings", "ref", "ref/skills", "skills/block", "overview/x", "legal"]) {
+  for (const route of ["home", "login", "register", "settings", "season", "season/standings", "ref", "ref/skills", "skills/block", "overview/x"]) {
     assert.equal(target(route, guest), null, route);
   }
   for (const route of ["t/t1", "t/t1/team", "t/t1/settings", "t/t1/roster", "t/t1/roster/p1", "t/t1/matches", "t/t1/challenges", "coaches/u1",

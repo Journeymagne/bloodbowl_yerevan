@@ -12,6 +12,7 @@
  * and the rows by `data-after-player`, so a press in the sheet never opens it again (pre-flight L6). Radio groups name
  * their player on the group and the choice on the item (`data-after-injury="<id>"` and `data-code`, L21).
  */
+import { withAutoRoll } from "../../ui/auto-roll.mjs";
 import { escapeHtml } from "../../core/dom.mjs";
 import { postGettingEvenMarkup } from "../../ui/getting-even.mjs";
 import { t } from "../../core/i18n.mjs";
@@ -118,10 +119,10 @@ function eventsCard(model, draft, players, open) {
 }
 
 /** One MVP chip: «#3 L. Ashby», a radio of the one group or a button pressed, closed when it cannot be pressed. */
-function mvpChip(choice, { chosen, count, closed, full, entry }) {
+function mvpChip(choice, { chosen, count, closed, full, entry, locked }) {
   const on = chosen.includes(choice.id);
   const state = count === 1 ? `role="radio" aria-checked="${on}" tabindex="${choice.id === entry ? 0 : -1}"` : `aria-pressed="${on}"`;
-  const shut = closed || (full && !on) ? ` aria-disabled="true"${!closed && full ? ` title="${escapeHtml(t("after.mvpFull"))}"` : ""}` : "";
+  const shut = closed || locked.has(choice.id) || (full && !on) ? ` aria-disabled="true"${!closed && full && !on ? ` title="${escapeHtml(t("after.mvpFull"))}"` : ""}` : "";
   return `<button type="button" class="g-after__chip" ${state}${shut} data-after-mvp="${escapeHtml(choice.id)}">${escapeHtml(who(choice))}</button>`;
 }
 
@@ -130,7 +131,7 @@ function mvpChip(choice, { chosen, count, closed, full, entry }) {
  * radio group through both (the arrows go across them); two (the winner of a technical result or a full concession) are
  * buttons pressed, two different players at most (the owner's answer 2); none for its loser.
  */
-function mvpCard(model, draft) {
+function mvpCard(model, draft, locked) {
   const choices = mvpChoices(withDraft(model, draft), model.sideName);
   const title = labelMarkup(t("after.mvpTitle"));
   if (!choices.count) {
@@ -139,12 +140,45 @@ function mvpCard(model, draft) {
   }
   const chosen = draft.mvps.filter((id) => [...choices.top, ...choices.rest].some((choice) => choice.id === id));
   const all = [...choices.top, ...choices.rest];
-  const options = { chosen, count: choices.count, closed: model.readonly, full: choices.count > 1 && chosen.length >= choices.count, entry: chosen[0] ?? all[0]?.id };
+  const options = { chosen, count: choices.count, locked, closed: model.readonly || locked.size === choices.count, full: choices.count > 1 && chosen.length >= choices.count, entry: chosen[0] ?? all[0]?.id };
   const grid = (list, columns) => (list.length ? `<div class="g-after__chips g-after__chips--${columns}">${list.map((choice) => mvpChip(choice, options)).join("")}</div>` : "");
   const inner = `${choices.top.length ? labelMarkup(t("after.mvpTop")) : ""}${grid(choices.top, 2)}${choices.rest.length ? labelMarkup(t("after.mvpRest")) : ""}${grid(choices.rest, 3)}`;
   const group = choices.count === 1 ? `<div class="g-after__mvp" role="radiogroup" aria-label="${escapeHtml(t("after.mvpTitle"))}">${inner}</div>`
     : `<div class="g-after__mvp" role="group" aria-label="${escapeHtml(t("after.mvpTitle"))}">${inner}</div>`;
   return `<div class="g-after__card">${title}${noteMarkup(t("after.mvpNote"))}${group}</div>`;
+}
+
+/** A D3 uses the order of nomination. Only the server can supply the face and the winner. */
+function mvpDraw(model, draft, nominees, pending) {
+  const side = model.post[model.sideName], rolls = side.mvpRolls ?? [];
+  const { count, ids } = offered(model, draft);
+  const locked = new Set(rolls.slice(0, count).map(roll => roll.winner).filter(id => ids.has(id)));
+  const pool = side.snapshot.players.filter(p => ids.has(p.id) && !draft.mvps.includes(p.id));
+  const name = id => {
+    const player = side.snapshot.players.find(p => p.id === id);
+    return player ? who(player) : id;
+  };
+  const history = rolls.map(({ candidates, winner, face }) => {
+    const result = t(locked.has(winner) ? "after.draw.won" : "after.draw.previous", { face, player: name(winner) });
+    return `<div role="status"><strong>${escapeHtml(result)}</strong>${noteMarkup(candidates.map(name).join(" · "))}</div>`;
+  }).join("");
+  const canDraw = !model.readonly && draft.mvps.length < count && rolls.length < count && pool.length >= 3;
+  const open = canDraw && Array.isArray(nominees);
+  const toggle = canDraw ? renderButton({ label: t(open ? "after.draw.cancel" : "after.draw.open"), block: true, data: { afterNominate: "" } }) : "";
+  const selected = (nominees ?? []).filter(id => pool.some(p => p.id === id));
+  const chips = open ? pool.map(player => {
+    const order = selected.indexOf(player.id), on = order >= 0;
+    return `<button type="button" class="g-after__chip" data-after-candidate="${escapeHtml(player.id)}" aria-pressed="${on}"`
+      + `${!on && selected.length === 3 ? " disabled" : ""}>${on ? (order + 1) + " · " : ""}${escapeHtml(who(player))}</button>`;
+  }).join("") : "";
+  const roll = open ? renderButton({ label: t("after.draw.roll", { n: selected.length }), kind: "primary", block: true,
+    disabled: pending || selected.length !== 3, data: { afterRollMvp: "" } }) : "";
+  const choose = open ? labelMarkup(t("after.draw.choose")) + noteMarkup(t("after.draw.hint"))
+    + `<div class="g-after__chips g-after__chips--2">${chips}</div>` + roll : "";
+  const clear = !model.readonly && !open ? draft.mvps.filter(id => !locked.has(id)).map(id =>
+    renderButton({ label: t("after.draw.clear", { player: name(id) }), data: { afterClearMvp: id } })).join("") : "";
+  const body = history + choose + toggle + clear;
+  return { html: body ? `<div class="g-after__card">${body}</div>` : "", open, locked };
 }
 
 /** A radio group of options `[value, label, sub?]` (the injury's six, the characteristic's five, a veteran's D6). */
@@ -153,7 +187,8 @@ function optionsMarkup({ name, values, chosen, closed, data, item, kind }) {
   const items = values.map(([value, label, sub]) => `<button type="button" class="g-after__option g-after__option--${kind}" role="radio" aria-checked="${value === chosen}"`
     + ` tabindex="${value === entry ? 0 : -1}"${closed ? ' aria-disabled="true"' : ""} data-${item}="${escapeHtml(value)}"><span>${escapeHtml(label)}</span>`
     + `${sub ? `<span class="g-after__optsub">${escapeHtml(sub)}</span>` : ""}</button>`).join("");
-  return `<div class="g-after__options g-after__options--${kind}" role="radiogroup" aria-label="${escapeHtml(name)}" ${data}>${items}</div>`;
+  return withAutoRoll(`<div class="g-after__options g-after__options--${kind}" role="radiogroup" aria-label="${escapeHtml(name)}" ${data}>${items}</div>`,
+    kind === "die" ? 6 : kind, name, closed);
 }
 
 /**
@@ -233,10 +268,10 @@ function advanceCards(model) {
 }
 
 /** A desk's table row: number, the name a button of the sheet, TD, CAS, COMP, KO, the MVP's star, the SPP with the MVP, the injury. */
-function tableRow(read, counted, { mvps, eligible, count, closed, full }) {
+function tableRow(read, counted, { mvps, eligible, count, closed, full, locked }) {
   const { player } = read;
   const counts = ["touchdowns", "casualties", "completions", "knockouts"].map((counter) => `<td class="g-after__td g-after__td--n">${escapeHtml(counted[counter] ?? 0)}</td>`).join("");
-  const on = mvps.includes(player.id), shut = closed || (full && !on);
+  const on = mvps.includes(player.id), shut = closed || locked.has(player.id) || locked.size === count || (full && !on);
   const star = count && eligible.has(player.id)
     ? `<button type="button" class="g-after__star" aria-pressed="${on}" aria-label="${escapeHtml(t("after.mvpStar", { name: player.name }))}"${shut ? ' aria-disabled="true"' : ""}`
       + `${!closed && full && !on ? ` title="${escapeHtml(t("after.mvpFull"))}"` : ""} data-after-mvp="${escapeHtml(player.id)}"><span aria-hidden="true">${on ? "★" : "☆"}</span></button>` : "";
@@ -249,10 +284,10 @@ function tableRow(read, counted, { mvps, eligible, count, closed, full }) {
 }
 
 /** A desk's table (DeskPostPlayers.html): every player of the match, a real table with its caption and column heads. */
-function tableMarkup(model, draft, players) {
+function tableMarkup(model, draft, players, locked, nominating) {
   const { count, ids: eligible } = offered(model, draft);
   const chosen = draft.mvps.filter((id) => eligible.has(id));
-  const options = { mvps: chosen, eligible, count, closed: model.readonly, full: count > 1 && chosen.length >= count };
+  const options = { mvps: chosen, eligible, count, locked, closed: model.readonly || nominating, full: count > 1 && chosen.length >= count };
   const heads = [t("after.col.number"), t("after.col.player"), t("after.stat.touchdowns"), t("after.stat.casualties"), t("after.stat.completions"),
     t("after.stat.knockouts"), t("after.col.mvp"), t("after.col.spp"), t("after.col.injury"), t("after.col.records")];
   const head = `<thead><tr>${heads.map((label) => `<th class="g-after__th" scope="col">${escapeHtml(label)}</th>`).join("")}</tr></thead>`;
@@ -263,20 +298,23 @@ function tableMarkup(model, draft, players) {
 /**
  * The Players step (PostPlayers.html; DeskPostPlayers.html on a desk), its injuries in a desk's right column.
  * @param {ReturnType<typeof import("./post-model.mjs").postModel>} model @param {ReturnType<typeof playersDraft>} draft
- * @param {{phone: boolean, open?: boolean}} options `open`: the other players shown
+ * @param {{phone: boolean, open?: boolean, nominees?: string[] | null, pending?: boolean}} options `open`: the other players shown
  */
-export function playersStep(model, draft, { phone, open = false }) {
+export function playersStep(model, draft, { phone, open = false, nominees = null, pending = false }) {
   const players = playersOf(model, draft);
   const mismatch = mismatchMarkup(model, withDraft(model, draft), { ownOnly: true });
+  const draw = mvpDraw(model, draft, nominees, pending);
   const footer = playersFooter(model, draft);
+  if (draw.open) Object.assign(footer, { disabled: true, hint: t("after.draw.finish") });
+  const manual = draw.open ? "" : mvpCard(model, draft, draw.locked);
   if (phone) {
-    return { contentHtml: `${mismatch}${eventsCard(model, draft, players, open)}${postGettingEvenMarkup(model)}${mvpCard(model, draft)}${injuryCards(model, draft)}${departuresCard(model, draft)}${advanceCards(model)}`, asideHtml: "", footer };
+    return { contentHtml: `${mismatch}${eventsCard(model, draft, players, open)}${postGettingEvenMarkup(model)}${draw.html}${manual}${injuryCards(model, draft)}${departuresCard(model, draft)}${advanceCards(model)}`, asideHtml: "", footer };
   }
   const side = model.post[model.sideName], records = sideRecords(side), injuries = injuryCards(model, draft, true);
   const notes = `<div class="g-after__notes">${noteMarkup(records ? t("after.deskEventsNote", { match: model.matchLabel }) : t("after.eventsNote2x"))}${noteMarkup(t("after.deskMvpNote"))}`
     + `${injuries ? noteMarkup(t("after.injuryCodes")) : ""}${lostConceding(model) ? noteMarkup(t("after.concededSpp")) : ""}</div>`;
-  const none = mvpChoices(withDraft(model, draft), model.sideName).count ? "" : mvpCard(model, draft);
-  return { contentHtml: `${mismatch}${notes}${tableMarkup(model, draft, players)}${postGettingEvenMarkup(model)}${none}${departuresCard(model, draft)}${advanceCards(model)}`,
+  const none = mvpChoices(withDraft(model, draft), model.sideName).count ? "" : manual;
+  return { contentHtml: `${mismatch}${draw.html}${notes}${tableMarkup(model, draft, players, draw.locked, draw.open)}${postGettingEvenMarkup(model)}${none}${departuresCard(model, draft)}${advanceCards(model)}`,
     asideHtml: injuries, footer };
 }
 
@@ -291,7 +329,7 @@ function playersChecklist(model, { count, ids }, named) {
   ];
 }
 
-/** «Next: roster» requires matching records, valid chosen MVPs and the veterans' dice; choosing MVPs and advancing are optional. */
+/** «Next: team» requires matching records, valid chosen MVPs and the veterans' dice; choosing MVPs and advancing are optional. */
 export function playersFooter(model, draft) {
   if (model.readonly) return nextLink(model, "roster");
   const { count, ids } = offered(model, draft);
@@ -369,8 +407,11 @@ export function changePlayers(model, draft, change) {
     if (!lostConceding(model) || !veteran || !Number.isInteger(die) || die < 1 || die > 6) return draft;
     next.departures[id] = die;
   } else return draft;
-  const { ids } = offered(model, next);
+  const { ids, count } = offered(model, next);
   next.mvps = next.mvps.filter((mvp) => ids.has(mvp));
+  for (const { winner } of (model.post[model.sideName].mvpRolls ?? []).slice(0, count)) {
+    if (ids.has(winner) && !next.mvps.includes(winner)) next.mvps = [winner, ...next.mvps].slice(0, count);
+  }
   return next;
 }
 
@@ -390,7 +431,8 @@ export function playerSheetMarkup(model, draft, playerId, { phone }) {
   const parts = value("crowdCasualties") + value("foulCasualties");
   const lockedReason = model.readonly ? t("after.playersLocked") : "";
   const steppers = POST_STATS.map((counter) => renderActionStepper({
-    key: counter, label: t(`after.stat.${counter}`), name: t(`after.statName.${counter}`), spp: PART_OF_CAS.includes(counter) ? 0 : weights[counter] ?? 0,
+    key: counter, label: t(`after.stat.${counter}`), name: t(`after.statName.${counter}`),
+    spp: player.kind === "star" || PART_OF_CAS.includes(counter) ? 0 : weights[counter] ?? 0,
     value: value(counter), player: player.name, compact: phone, tile: !phone, data: { sheetPlayer: playerId }, lockedReason,
     decDisabled: counter === "casualties" ? value(counter) <= parts : value(counter) <= 0,
     incBlockedReason: PART_OF_CAS.includes(counter) && parts >= value("casualties") ? t("after.casFirst") : "",

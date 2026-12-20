@@ -41,6 +41,7 @@ import { loadGames, onGamesChange } from "../../../data/games.mjs";
 import { SAVE_STATUS } from "../../../data/roster-store.mjs";
 import { currentMatch } from "../../../shell/current-match.mjs";
 import { readSnapshot } from "./data.mjs";
+import { followKickoff, guestOf, wireKickoff } from "./live.mjs";
 import { leaveVisit, rosterMemory, takeWayBack } from "./memory.mjs";
 import { nextSort, stepRule } from "./model.mjs";
 import { onSaveState, retrySaves, saveState, savedRevision, stepSpp, takeAnswerTeam, takeServerTeam, trackRoster } from "./save.mjs";
@@ -56,6 +57,7 @@ import { PHONE, gamesKnown, isPhone, linesOf, lockOf, modeOf, outsideOf, patchVi
 import { listAhead, wireStrip } from "./strip.mjs";
 import { wireAsideFit } from "./aside-fit.mjs";
 import { wireGraduation } from "./graduation.mjs";
+import { wireBye } from "./bye.mjs";
 import { careerLineOf, rosterMarkup } from "./view.mjs";
 import { askCareer } from "./career.mjs";
 import { playerPageMarkup } from "./profile.mjs";
@@ -288,6 +290,7 @@ function followMatch(saving) {
   const now = mode.kind === "match" ? mode.game.id : null;
   const was = visit.match;
   visit.match = now;
+  void followKickoff(saving, now);
   if (!was || was === now) return;
   visit.stale = true;
   if (!reading(visit)) void readAgain(saving);
@@ -449,19 +452,19 @@ function pressHandlers({ read, ...saving }) {
     onSheetClose: (id) => {
       if (visit.sheet && id === sheetIdOf(visit.sheet.kind)) closeSheet(saving);
     },
-    // The games are read after the team, so that it is not taken on games older than it (R8; `read`).
     onRetry: () => {
       Object.assign(visit, { loading: true, error: "" });
       draw();
       return read();
     },
-    // The lock is asked again: the games may have begun to be read since the counter was drawn.
     onStep: (playerId, counter, delta) => {
       const mode = modeOf(teamId);
       const lock = lockOf(teamId, saveState(teamId), visit, mode);
       const line = linesOf(visit, mode).lines.find((item) => item.id && item.id === playerId);
       if (lock) toast(lock);
       else if (line) takeStep(saving, line, counter, delta, mode);
+      else if (!outsideOf(memory, mode) && !visit.sideLocked && guestOf(visit, mode, playerId))
+        void sendRow(tappingOf(saving), { pairingId: mode.game.id, playerId, counter, delta });
     },
     onRefused: (reason) => toast(reason),
     onReload: () => void reloadRoster(saving),
@@ -509,12 +512,7 @@ function drawVisit(teamId, visit, memory) {
 }
 
 /**
- * The roster of one of the coach's teams, or with `playerId` its player mode: the player's address (stage 07d). Drawn at
- * once with the wait, the title taking the focus; again when the roster comes, when the games change (a match begun or
- * ended changes what a line counts), when the width crosses 900px, when the save queue moves, and on every press. The
- * later draws patch the page, so the focus stays where the coach has put it (or goes to the nearest place left), and a
- * sheet that is open stays open. The administration draws it too, for any team (stage 12, decision 23): with `admin` the
- * visit is the admin's (source.mjs) — read and saved on the admin's routes, its links in the administration.
+ * The coach and commissioner share the roster and player views. The admin route supplies the owner.
  * @param {string} teamId
  * @param {{playerId?: string, admin?: {ownerId: string}|null}} [options] `playerId` is his stored id, as the address
  *   carries it; `admin` names the team's coach for an admin's visit, null for the coach's own
@@ -573,7 +571,9 @@ export async function renderTeamRoster(teamId, { playerId = "", admin = null } =
     () => visit.saveOff?.(),
     wireGraduation(view, saving),
     wireRoster(view, pressHandlers({ ...saving, read })),
+    wireKickoff(view, saving), wireBye(view, saving, reloadFree),
     wireRosterOrder(view, saving),
+    // The admin's card of the team's name and logo (stage 12): on a coach's visit there is none to hear.
     wireIdentity(view, saving),
     onGamesChange(() => {
       followMatch(saving);
@@ -584,7 +584,6 @@ export async function renderTeamRoster(teamId, { playerId = "", admin = null } =
     listen(document, "visibilitychange", () => {
       if (document.visibilityState === "visible") void loadGames(true);
     }),
-    // The network is back: the games are read first, so that no step goes into a match begun meanwhile.
     listen(globalThis, "online", async () => {
       await loadGames(true);
       settleWaiting(saving, { retry: true });
@@ -593,6 +592,5 @@ export async function renderTeamRoster(teamId, { playerId = "", admin = null } =
   wireStrip(view, () => followList(saving));
   saving.draw();
   await read();
-  // The steps an earlier visit left waiting go now, if no match is on: an `online` may never come (R8).
   settleWaiting(saving, { retry: true });
 }

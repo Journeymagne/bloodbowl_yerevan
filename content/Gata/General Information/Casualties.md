@@ -8,6 +8,22 @@
 | 13-14 | **Lasting Injury:** The player suffers a Characteristic reduction and must miss their next game. |
 | 15-16 | **Dead:** The player is dead! |
 
+## Lasting Injury · Characteristic reduction
+
+On a Casualty roll of 13–14, the player misses the next game. Roll a D6 to find the affected characteristic.
+
+| D6 | Injury | Change on the roster |
+| --- | --- | --- |
+| 1–2 | Head injury | AR −1 (9+ → 8+) |
+| 3 | Smashed knee | MA −1 (6 → 5) |
+| 4 | Broken arm | PA target +1 (4+ → 5+) |
+| 5 | Dislocated hip | AG target +1 (3+ → 4+) |
+| 6 | Broken shoulder | ST −1 (3 → 2) |
+
+If the characteristic cannot get worse, the player only misses the next game. Do not reroll.
+
+[BB2025 reference · Characteristic reduction](https://bloodbowlbase.ru/bb2025/core_rules/the_game_of_blood_bowl/#characteristic-reduction)
+
 ## Getting Even
 
 In League Play, a player who suffers Seriously Hurt, Serious Injury or Lasting Injury

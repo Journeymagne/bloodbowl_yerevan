@@ -4,7 +4,7 @@ import { finalsBundle } from "../finals/store.mjs";
 import { createFinals, changeFinals } from "../finals/competition.mjs";
 
 const path =
-  /^\/api\/finals(?:\/([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})(?:\/(generate|start|discard|limit|result|withdraw|finish|swap|late|restore|rollback|force|reopen))?)?$/i;
+  /^\/api\/finals(?:\/([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})(?:\/(generate|start|discard|limit|result|withdraw|finish|swap|opponent|late|restore|rollback|force|reopen))?)?$/i;
 
 export async function handleFinalsRoutes(request, response, url) {
   const match = path.exec(url.pathname);

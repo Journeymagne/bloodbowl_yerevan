@@ -2,15 +2,14 @@ import { pool } from "../db/pool.mjs";
 import { matchReference } from "../domain/match-reference.mjs";
 import { applyPreparationAction } from "../../src/domain/match/preparation.mjs";
 import { createMatchSnapshots } from "../../src/domain/match/snapshot.mjs";
-import { SIDES } from "../../src/domain/match/rules.mjs";
 import { loadPreparationFixture, loadPreparationSources, loadPreparationState, savePreparationState, checkPreparationWrite } from "./preparation-store.mjs";
 import { applyPreMatchTreasury } from "./finance-store.mjs";
 import { checkpointKickoff } from "../finals/roster-undo.mjs";
 
 async function startPreparedMatch(client, fixture, state, data, actorId) {
   const snapshots = createMatchSnapshots(state, data);
-  for (const side of SIDES) {
-    const snapshot = snapshots[side], team = state[side].team;
+  for (const [side, snapshot] of Object.entries(snapshots)) {
+    const team = state[side].team;
     await applyPreMatchTreasury(client, fixture.id, side, snapshot, actorId);
     if (fixture.match_kind === "finals") await checkpointKickoff(client, fixture.id, team);
     await client.query(`INSERT INTO match_roster_snapshots (pairing_id,side,saved_team_id,snapshot) VALUES ($1,$2,$3,$4)`,
@@ -23,7 +22,7 @@ async function startPreparedMatch(client, fixture, state, data, actorId) {
 async function preparationResponse(client, fixture, state, user) {
   const snapshots = (await client.query("SELECT side,snapshot FROM match_roster_snapshots WHERE pairing_id=$1", [fixture.id])).rows;
   return { preparation: state, snapshots: Object.fromEntries(snapshots.map(row => [row.side, row.snapshot])),
-    viewerSide: fixture.home_user_id === user.id ? "home" : "away", isAdmin: Boolean(user.is_admin),
+    viewerSide: fixture.finals_proxy || fixture.home_user_id === user.id ? "home" : "away", isAdmin: Boolean(user.is_admin),
     fixture: { id: fixture.id, kind: fixture.match_kind, seasonName: fixture.season_name, roundNumber: fixture.round_number, tableNumber: fixture.table_number,
       closed: fixture.result_status === "confirmed" || (fixture.match_kind !== "friendly" && (fixture.round_status !== "started" || Number(fixture.round_number) !== Number(fixture.current_round))) } };
 }

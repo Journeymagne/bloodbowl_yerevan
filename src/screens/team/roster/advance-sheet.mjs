@@ -20,6 +20,7 @@
  * characteristics radio groups of their own (`role="radiogroup"`, a roving tabindex, wireRadioGroups), whose closed
  * items say why on a press as the roster's closed controls do (K7); the D16's faces at the table buttons that mark.
  */
+import { withAutoRoll } from "../../../ui/auto-roll.mjs";
 import { escapeHtml } from "../../../core/dom.mjs";
 import { formatMoney } from "../../../core/format.mjs";
 import { t } from "../../../core/i18n.mjs";
@@ -175,7 +176,8 @@ function favouredFacesMarkup(god) {
   const items = Array.from({ length: 8 }, (_, at) => ({
     value: String(at + 1), className: "g-advance__d8face", data: { favouredD8: at + 1 }, reason: "", html: escapeHtml(String(at + 1)),
   }));
-  return radioGroupMarkup({ className: "g-advance__d8 g-favoured__d8", label: t("teamPlayer.favoured.d8Label"), items, chosen: god.face ? String(god.face) : "" });
+  return withAutoRoll(radioGroupMarkup({ className: "g-advance__d8 g-favoured__d8", label: t("teamPlayer.favoured.d8Label"), items, chosen: god.face ? String(god.face) : "" }),
+    8, t("teamPlayer.favoured.d8Label"));
 }
 
 /** On the god's face: his skills (his own and the one this advancement gives closed, saying why) and «No bonus». */
@@ -188,7 +190,8 @@ function favouredSkillsMarkup(god) {
   }));
   items.push({ value: NO_BONUS, className: "g-advance__skill", data: { favouredSkill: NO_BONUS }, reason: "",
     html: `<span class="g-advance__skillname">${escapeHtml(t("teamPlayer.favoured.none"))}</span>` });
-  return radioGroupMarkup({ className: "g-advance__skills g-favoured__skills", label: t("teamPlayer.favoured.label"), items, chosen: god.choice });
+  return withAutoRoll(radioGroupMarkup({ className: "g-advance__skills g-favoured__skills", label: t("teamPlayer.favoured.label"), items, chosen: god.choice }),
+    god.random && "skill", t("teamPlayer.favoured.label"));
 }
 
 /**

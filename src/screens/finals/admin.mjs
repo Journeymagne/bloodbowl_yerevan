@@ -1,10 +1,11 @@
 import { escapeHtml } from "../../core/dom.mjs";
 import { getLocale, t } from "../../core/i18n.mjs";
-import { minFinalsRounds } from "../../domain/finals-format.mjs";
 import { adminSeasonUrl } from "../../core/routes.mjs";
 import { renderButton, renderFoldButton } from "../../ui/button.mjs";
 import { renderCallout } from "../../ui/callout.mjs";
-import { activePost, bracketMarkup, teamMarkup, winnerId } from "./board.mjs";
+import { activePost, bracketMarkup, opponentLabel, pendingGame, teamMarkup, winnerId } from "./board.mjs";
+
+import { minFinalsRounds } from "../../domain/finals-format.mjs";
 
 export function selectedEntries(candidates, selected) {
   return candidates.filter((entry) => selected.has(entry.id)).map((entry, i) => ({ ...entry, seed: i + 1 }));
@@ -94,7 +95,7 @@ function progressMarkup(finals, visit, latest) {
   if (finals.canGenerate) {
     return command(visit, "generate", t("finals.generate", { round: (latest?.roundNumber ?? 0) + 1 }));
   }
-  const count = latest?.pairings.filter((pair) => pair.awayEntryId && (pair.resultStatus !== "confirmed" || activePost(pair))).length;
+  const count = latest?.pairings.filter(pendingGame).length;
   return count ? `<p>${escapeHtml(t("finals.pending", { count }))}</p>` : "";
 }
 
@@ -144,10 +145,18 @@ export function controlsMarkup(finals, visit) {
 }
 
 function auditDetails(action, details) {
-  const { table, otherTable, team, otherTeam, opponent, before, after, rounds, count, previousScore, score, technicalReason } = details;
+  const { table, otherTable, team, otherTeam, before, after, rounds, count, previousScore, score, technicalReason } = details;
+  const opponent = details.proxy ? t("finals.proxy") : details.opponent;
   const at = number => number && t("adminSeason.tableN", { table: number });
   const parts = [];
   if (action === "swap") parts.push(at(table), team, "↔", at(otherTable), otherTeam);
+  else if (action === "opponent") {
+    if (details.mode === "pair") parts.push(at(table), t("adminSeason.vs", { home: team, away: otherTeam }));
+    else {
+      parts.push(at(table), team, opponentLabel(details.mode));
+      if (otherTeam) parts.push(at(otherTable), otherTeam, opponentLabel(details.otherMode));
+    }
+  }
   else if (action === "finish" && team) parts.push(t("finals.bronze"), team);
   else parts.push(at(table), opponent ? t("adminSeason.vs", { home: team, away: opponent }) : team);
   if (count != null) parts.push(t(action === "create" ? "finals.audit.teams" : "finals.audit.matches", { count }));

@@ -2,7 +2,7 @@
  * Signing in and registering (`#/login`, `#/register`): one screen with a switch
  * between the two, in place of the 2.x modal. On a phone the league's strip with
  * its crest sits above the form, which is on a sheet; from 901px the league has
- * the left column (crest, pitch, three points, footer) and the form the right.
+ * the left column (crest, pitch, three points) and the form the right.
  *
  * What the coach typed lives in this module's `form`, and every keystroke draws
  * it again (plan stage 05, decision 17: `patch()` puts a field that is not
@@ -151,7 +151,6 @@ export function loginMarkup(form) {
       ${switchHtml(registering)}
     </div>
   </div>
-  <footer class="g-auth__footer"><span>${escapeHtml(t("footer.unofficialNote"))}</span> <a class="g-auth__link" href="#/legal">${escapeHtml(t("footer.legalLink"))}</a></footer>
 </div>`;
 }
 

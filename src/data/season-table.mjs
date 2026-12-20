@@ -43,8 +43,9 @@ function roundPairings(seasonData) {
       .map((pairing) => ({ ...pairing, roundNumber: Number(pairing.roundNumber ?? round.roundNumber) })));
 }
 
-/** A pairing the table counts a result of: both sides, the points of both. */
-const counts = (pairing) => Boolean(pairing.homeEntryId && pairing.awayEntryId) && pairing.homePoints != null && pairing.awayPoints != null;
+/** In Finals the solo table also has a full score, including a 1–0 win for a new BYE. */
+const counts = (pairing) => Boolean(pairing.homeEntryId && (pairing.awayEntryId || pairing.proxy || pairing.byeAwarded))
+  && pairing.homePoints != null && pairing.awayPoints != null;
 
 /** How the match ended for one side, by touchdowns. */
 function outcomeOf(own, other) {
@@ -67,6 +68,7 @@ function counted(seasonData) {
   const field = { w: "wins", d: "draws", l: "losses" };
   for (const pairing of roundPairings(seasonData).filter(counts)) {
     for (const [own, other] of [["home", "away"], ["away", "home"]]) {
+      if (!pairing[`${own}EntryId`]) continue;
       const record = of(pairing[`${own}EntryId`]);
       const scored = amount(pairing[`${own}Touchdowns`]), against = amount(pairing[`${other}Touchdowns`]);
       const outcome = outcomeOf(scored, against);

@@ -15,6 +15,12 @@
 
 /* The blocks space themselves: 14px either side of the rule between two. */
 #player-fix .g-sheet__body { gap: 0; }
+#player-fix #admin-player-add {
+  margin-top: var(--space-10);
+  max-width: 100%;
+  appearance: auto;
+  cursor: pointer;
+}
 
 .g-player-fix__block {
   display: flex;

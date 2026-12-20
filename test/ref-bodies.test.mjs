@@ -169,7 +169,7 @@ test("the roller has not thrown yet: a D16 waiting, the category's chip on, and 
   assert.equal(roller.querySelector(".g-chips").getAttribute("aria-label"), "Skill group");
   assert.deepEqual(roller.querySelectorAll(".g-chip").map((chip) => chip.getAttribute("data-chip-value")), state.data.skillGroups.map((group) => group.category));
   assert.equal(roller.querySelector('.g-chip[aria-checked="true"]').getAttribute("data-chip-value"), "Agility");
-  assert.equal(roller.querySelector("button.g-btn--primary[data-roll-skill]").textContent, "Roll");
+  assert.equal(roller.querySelector("button.g-btn--primary[data-roll-skill]").textContent, "Auto-roll · D16");
 });
 
 test("Roll throws for the chosen column and the page shows it; a category chip clears the throw and keeps the choice", () => {

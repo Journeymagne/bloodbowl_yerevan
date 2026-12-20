@@ -28,6 +28,12 @@ export function throwShootout(state, name, action, rng) {
   if (action.via === 'site' && action.roll === undefined && rng) face = rng(6);
   else if (action.via === 'table') face = action.roll;
   if (!isDie(face)) throw postError('POST_DICE', { maximum: 6 });
+  if (state.away.proxy) {
+    // A coach enters both tabletop dice, or the server rolls the pair together.
+    const away = action.via === 'site' ? rng(6) : action.proxyRoll;
+    if (!isDie(away)) throw postError('POST_DICE', { maximum: 6 });
+    series.pending = { away };
+  }
   if (!series.pending?.[otherSide(name)]) {
     series.pending = { [name]: face };
     return;

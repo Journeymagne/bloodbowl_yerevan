@@ -57,9 +57,9 @@ const NOON_MS = 12 * 3600 * 1000;
 const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})(T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,6})?)?(?:Z|[+-]\d{2}:\d{2}))?$/;
 
 const MATCHES_SQL = `
-  SELECT id, match_kind, round_number, home_team_id, home_team_name, away_team_name, home_touchdowns, away_touchdowns, confirmed_at
+  SELECT id, match_kind, round_number, home_team_id, home_team_name, CASE WHEN finals_proxy THEN 'Proxy' ELSE away_team_name END AS away_team_name, home_touchdowns, away_touchdowns, confirmed_at
     FROM match_pairing_context
-   WHERE $1::uuid IN (home_team_id, away_team_id) AND home_team_id IS NOT NULL AND away_team_id IS NOT NULL
+   WHERE $1::uuid IN (home_team_id, away_team_id) AND home_team_id IS NOT NULL AND (away_team_id IS NOT NULL OR finals_proxy)
      AND result_status = 'confirmed'
    ORDER BY confirmed_at DESC NULLS LAST, created_at DESC, id DESC
    LIMIT ${MAX_MATCHES}`;
@@ -209,7 +209,7 @@ function fallenPlayer(slug, { name, position, number }) {
 async function pairingOfTeam(client, teamId, pairingId) {
   const { rows } = await client.query(
     `SELECT id, round_number FROM match_pairing_context WHERE id = $1 AND $2::uuid IN (home_team_id, away_team_id)
-       AND home_team_id IS NOT NULL AND away_team_id IS NOT NULL AND (result_status = 'confirmed' OR preparation_status = 'in_progress')`,
+       AND home_team_id IS NOT NULL AND (away_team_id IS NOT NULL OR finals_proxy) AND (result_status = 'confirmed' OR preparation_status = 'in_progress')`,
     [pairingId, teamId],
   );
   if (!rows[0]) throw invalid("pairingId");

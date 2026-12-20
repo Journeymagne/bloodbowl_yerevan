@@ -1,6 +1,5 @@
 /**
- * The 3.0 frame on the page: the mobile header, the desktop SideNav and the
- * footer line under the content.
+ * The 3.0 frame on the page: the mobile header and the desktop SideNav.
  *
  * index.html holds the empty frame; this module fills it. `mountShell` finds
  * the parts and wires what lives as long as the page does — the header folding
@@ -34,7 +33,7 @@ import { renderAppHeader } from "./app-header.mjs";
 import { wireTeamLogos } from "../ui/team-logo.mjs";
 import { currentMatch, renderNavMatch } from "./current-match.mjs";
 import { shellModel } from "./navigation.mjs";
-import { renderSideNav, renderSiteFooter } from "./side-nav.mjs";
+import { renderSideNav } from "./side-nav.mjs";
 import { SWITCHER_ID, renderTeamSwitcher, switchTarget, switcherRows, wireTeamSwitcher } from "./team-switcher.mjs";
 
 /** Hysteresis of the fold: a page that settles between the two keeps the header as it was. */
@@ -56,7 +55,7 @@ const redraw = () => refreshShell();
 /** Where the team switcher is shown: the last child of the frame, which takes no room of its own (team-switcher.css). */
 const SWITCHER_HOST = "team-switcher-host";
 
-/** @type {{frame: Element, header: Element, sideNav: Element, footer: Element, switcher: Element}|null} */
+/** @type {{frame: Element, header: Element, sideNav: Element, switcher: Element}|null} */
 let parts = null;
 /** The route the frame was last drawn for: a refresh without one redraws it. */
 let lastRoute = null;
@@ -99,7 +98,7 @@ export function tabScrollLeft({ tabLeft, tabWidth, viewWidth, scrollLeft }) {
 export function mountShell({ document = globalThis.document, scroller = globalThis, onNewTeam = () => {} } = {}) {
   wireTeamLogos(document);
   const find = (id) => document.querySelector(`#${id}`);
-  parts = { frame: find("app-frame"), header: find("app-header"), sideNav: find("side-nav"), footer: find("site-footer"), switcher: find(SWITCHER_HOST) };
+  parts = { frame: find("app-frame"), header: find("app-header"), sideNav: find("side-nav"), switcher: find(SWITCHER_HOST) };
   if (!parts.switcher) {
     parts.switcher = document.createElement("div");
     parts.switcher.setAttribute("id", SWITCHER_HOST);
@@ -206,12 +205,10 @@ export function refreshShell(route = lastRoute) {
   const team = user ? activeTeam() : null;
   const model = shellModel({ route, user, team, raceTitle: raceTitle(team), place: seasonPlace(team), teamsRead: isTeamListRead() });
   const locale = getLocale();
-  const generatedAt = state.data?.generatedAt ?? "";
   // The card is the team's: a guest, and a coach with no team yet, have none.
   const matchHtml = team ? renderNavMatch(currentMatch(state.games.items, team.id), team.id) : "";
   patch(parts.header, renderAppHeader(model));
-  patch(parts.sideNav, renderSideNav(model, { matchHtml, locale, generatedAt }));
-  patch(parts.footer, renderSiteFooter({ generatedAt, locale }));
+  patch(parts.sideNav, renderSideNav(model, { matchHtml, locale }));
   parts.frame.setAttribute("data-shell", model.mode);
   // A player's address is a screen of its own on a phone: frame.css hides the header's band there.
   if (model.drill) parts.frame.setAttribute("data-drill", "");

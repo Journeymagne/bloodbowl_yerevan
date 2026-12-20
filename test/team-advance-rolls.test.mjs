@@ -198,6 +198,24 @@ async function matchBegins(server) {
   await settle();
 }
 
+test("Auto-roll from the manual tab records the coach's roll once and leaves the skill choice open", async () => {
+  await withoutTimers(async () => {
+    await withWindow({ phone: true }, async () => {
+      await openAdvance(true);
+      toRandom("General");
+      choose(way("table"));
+      api.reply(ask("p1"), 200, { roll: ROLL_SKILL });
+      press(sheet().querySelector("[data-advance-auto]"));
+      await settle();
+      assert.deepEqual(asks().map(({ body }) => body), [{ purpose: "random_skill", category: "General" }]);
+      assert.deepEqual(pairWords(), [["4", "Frenzy"], ["8", "Strip Ball"]]);
+      assert.deepEqual(picked(), []);
+      assert.equal(sheet().querySelector("[data-advance-auto]"), null);
+      assert.equal(way("table").getAttribute("aria-disabled"), "true");
+    });
+  });
+});
+
 // The owner's answer (2026-10-20, decisions 37 and 39): «two good ones, choose» — Adv3Random's die and result twice, in
 // Adv3Stat's card; the sixteen faces stay under them, both that came up on the accent; no attempts anywhere.
 test("a random skill on the site: declared, then two dice — two skills the player lacks, both faces on the table, no attempts; one of the two is taken", async () => {
@@ -227,7 +245,7 @@ test("a random skill on the site: declared, then two dice — two skills the pla
       assert.equal(result(), "Two D16s on the category's table");
       assert.equal(faces().length, 16);
       assert.ok(faces().every((item) => item.tagName === "LI"), "on the site the faces only show");
-      assert.equal(rollButton().textContent, "Roll two D16");
+      assert.equal(rollButton().textContent, "Auto-roll · 2D16");
       assert.ok(!take(), "nothing to take before the roll");
       // Rolled: one ask, two dice.
       await rollWith("p1", 200, { roll: ROLL_SKILL });
@@ -290,7 +308,7 @@ test("on a desk the pair stands in the third column; after the roll there is no 
     assert.deepEqual(heads(), ["1 · Type", "2 · Category", "3 · Skill roll"]);
     const third = columns()[2];
     assert.equal(third.querySelectorAll("[data-advance-pick]").length, 2);
-    assert.equal(third.querySelector("[data-advance-roll]").textContent, "Roll two D16");
+    assert.equal(third.querySelector("[data-advance-roll]").textContent, "Auto-roll · 2D16");
     // The result and the button under it, 6 apart as DeskRosterAdv's side column (M10).
     assert.deepEqual(third.querySelector(".g-advance__outcome").childNodes.map((child) => child.getAttribute("class")), ["g-advance__result", "g-btn g-btn--primary"]);
     assert.equal(take().textContent, "Roll first");
@@ -762,7 +780,7 @@ test("one skill left in the column: one die, taken without a choice", async () =
       toRandom("General");
       assert.deepEqual(pairWords(), [["?", "—"]], "one die to roll");
       // A single die is said as one (M3).
-      assert.equal(rollButton().textContent, "Roll D16");
+      assert.equal(rollButton().textContent, "Auto-roll · D16");
       assert.equal(note(), WORDS.siteDie);
       assert.equal(pick("").getAttribute("title"), WORDS.siteDie);
       assert.equal(result(), "A D16 on the category's table");
@@ -800,7 +818,7 @@ test("one skill left in the column: one die, taken without a choice", async () =
     // A desk's button says it too.
     await openAdvance(false, { teamAnswer: withOne(all) });
     toRandomDesk("General");
-    assert.equal(rollButton().textContent, "Roll D16");
+    assert.equal(rollButton().textContent, "Auto-roll · D16");
     assert.equal(result(), "A D16 on the category's table");
   });
 });
@@ -819,7 +837,7 @@ test("a characteristic on the site: the D8, what it allows with before and after
       assert.equal(result(), "The roll decides what may improve");
       assert.equal(sheet().querySelector(".g-advance__table").textContent, WORDS.d8Table);
       assert.ok(!sheet().querySelector("[data-advance-d8]"), "the faces are the table's");
-      assert.equal(rollButton().textContent, "Roll D8");
+      assert.equal(rollButton().textContent, "Auto-roll · D8");
       await rollWith("p1", 200, { roll: ROLL_D8 });
       assert.deepEqual(asks().map(({ body }) => body), [{ purpose: "stat" }]);
       assert.equal(dieValue(), "3");
@@ -1260,7 +1278,7 @@ test("on a desk the roll stands in its columns", async () => {
     const [, second, third] = columns();
     assert.ok(second.querySelector('[data-seg-group="advance-via"]'));
     assert.ok(second.querySelector(".g-die"));
-    assert.equal(second.querySelector("[data-advance-roll]").textContent, "Roll D8");
+    assert.equal(second.querySelector("[data-advance-roll]").textContent, "Auto-roll · D8");
     assert.equal(second.querySelector(".g-advance__table").textContent, "1 AR · 2 AR/PA · 3–4 AR/MA/PA · 5 MA/PA · 6 AG/MA · 7 AG/ST · 8 any");
     assert.equal(third.querySelector(".g-advance__empty").textContent, "Roll the D8 — the characteristics it allows appear here");
     assert.equal(summary(), "Characteristic — 14 SPP");
@@ -1281,7 +1299,7 @@ test("on a desk the roll stands in its columns", async () => {
     assert.equal(columns()[2].querySelector(".g-advance__empty").textContent, "Choose a category");
     choose(category("Agility"));
     assert.equal(columns()[2].querySelectorAll("[data-advance-pick]").length, 2);
-    assert.equal(columns()[2].querySelector("[data-advance-roll]").textContent, "Roll two D16");
+    assert.equal(columns()[2].querySelector("[data-advance-roll]").textContent, "Auto-roll · 2D16");
     assert.equal(columns()[2].querySelectorAll("[data-advance-face]").length, 16);
     assert.ok(!columns()[2].querySelector(".g-advance__dierow"), "no die beside the button: the pair stands above it");
     assert.equal(take().textContent, "Roll first");

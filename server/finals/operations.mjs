@@ -23,7 +23,7 @@ async function lockTeams(client, p) {
   )).rows;
 }
 
-// A manual result or bye awards no roster changes. Preserve its first baseline
+// Capture the baseline before a coach claims any BYE awards. Preserve it
 // even if a later score correction arrives after a team has changed.
 export async function checkpointManual(client, p, teams) {
   teams ??= await lockTeams(client, p);
@@ -99,8 +99,8 @@ export async function rollback(client, f, data, actor) {
     [f.id, round.round_number, round.rematches],
   )).rows[0];
   await client.query(
-    `INSERT INTO season_pairings(match_kind,finals_round_id,finals_slot,table_number,home_entry_id,away_entry_id)
-      SELECT 'finals',$2,finals_slot,table_number,home_entry_id,away_entry_id
+    `INSERT INTO season_pairings(match_kind,finals_round_id,finals_slot,table_number,home_entry_id,away_entry_id,finals_proxy)
+      SELECT 'finals',$2,finals_slot,table_number,home_entry_id,away_entry_id,finals_proxy
       FROM season_pairings WHERE finals_round_id=$1`,
     [round.id, draft.id],
   );

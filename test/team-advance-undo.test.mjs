@@ -701,7 +701,7 @@ const godFace = (face) => favoured().querySelectorAll("[data-favoured-d8]").find
 const godItem = (name) => favoured().querySelectorAll("[data-favoured-skill]").find((each) => each.getAttribute("data-favoured-skill") === name);
 const godTake = () => godSheet().querySelector("[data-advance-take]");
 // A Rotter Lineman has Mutation among his primary categories: the god's skill is priced as a primary one, +20k (the owner, 2026-10-22).
-const NURGLE_SUB = "Roll a D8 at the table with every advancement: on a 7 the player gains one of the god's skills, +20k to the value.";
+const NURGLE_SUB = "Roll a D8 with every advancement. On a 7 the player gains one of the god’s skills for +20k in value.";
 /** A chosen primary skill on a phone: the type, «Next», the category, «Next», the skill. */
 function choosePrimary(category, skill) {
   fireEvent(godSheet().querySelector('.g-options [data-option-value="primary"]'), "click");
@@ -787,8 +787,10 @@ test("Favoured of Nurgle: the god's D8 before «Take», with every advancement; 
       fireEvent(advance(), "click");
       choosePrimary("Strength", "Guard");
       // A Rotspawn has Mutation among his secondary categories: the god's skill is priced as a secondary one, +40k.
-      assert.deepEqual(godLines(), [NURGLE_SUB.replace("+20k", "+40k"), "Without Mutation in the primary access the skill is chosen at random — roll for it at the table too."]);
+      assert.deepEqual(godLines(), [NURGLE_SUB.replace("+20k", "+40k"), "Without primary access to Mutation, roll for the bonus skill at random."]);
+      assert.ok(godSheet().querySelector('[data-auto-roll="8"]'));
       fireEvent(godFace(7), "click");
+      assert.ok(godSheet().querySelector('[data-auto-roll="skill"]'));
       assert.ok(closed(godItem("Tentacles")));
       assert.equal(godItem("Tentacles").getAttribute("title"), "The player has this skill already.");
       fireEvent(godItem("none"), "click");

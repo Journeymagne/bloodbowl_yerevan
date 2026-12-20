@@ -7,6 +7,7 @@
  * `effectsFromForm` reads the form back exactly as 2.x did — the same fields, the same names, the same object out —
  * so the domain's `validateEffects` reads it as before. It takes the form, or what `new FormData(form)` would give.
  */
+import { withAutoRoll } from "../../ui/auto-roll.mjs";
 import { escapeHtml } from "../../core/dom.mjs";
 import { t } from "../../core/i18n.mjs";
 import { effectTargets, TARGET_PRAYERS } from "../../domain/match/effects.mjs";
@@ -17,9 +18,10 @@ import { renderButton } from "../../ui/button.mjs";
 const option = (value, label, selected) => `<option value="${escapeHtml(value)}"${selected ? " selected" : ""}>${escapeHtml(label)}</option>`;
 
 /** A labelled native select: its words over it, 13px. */
-function selectField({ label, name, options, data = "", multiple = false, disabled = false }) {
-  return `<label class="g-prep-effects__field"><span class="g-prep-effects__label">${escapeHtml(label)}</span>`
+function selectField({ label, name, options, data = "", multiple = false, disabled = false, die, countField }) {
+  const field = `<label class="g-prep-effects__field"><span class="g-prep-effects__label">${escapeHtml(label)}</span>`
     + `<select class="g-prep-effects__select" name="${escapeHtml(name)}"${data}${multiple ? " multiple" : ""}${disabled ? " disabled" : ""}>${options}</select></label>`;
+  return withAutoRoll(field, die, label, disabled, countField);
 }
 
 /** The players a target is chosen among: «#3 Ashby». */
@@ -37,14 +39,15 @@ function prayerCard(model, effects, index) {
   const entry = effects.entries.find((each) => each.roll === roll);
   const closed = !effects.editable;
   const results = option("", t("prep.effect.choose"), !roll) + effects.entries.map((each) => option(each.roll, `${each.roll}. ${each.name}`, each.roll === roll)).join("");
-  let fields = selectField({ label: t("prep.effect.result"), name: `prayer-${index}-roll`, options: results, data: " data-prep-prayer", disabled: closed });
+  let fields = selectField({ label: t("prep.effect.result"), name: `prayer-${index}-roll`, options: results, die: 16, data: " data-prep-prayer", disabled: closed });
   if (entry) fields += `<p class="g-prep-effects__desc">${escapeHtml(entry.description)}</p>`;
   if (TARGET_PRAYERS.has(roll)) {
     const many = roll === 6;
     const pool = effectTargets(prep, sideName, roll);
     fields += selectField({ label: t(many ? "prep.effect.random" : "prep.effect.target"), name: `prayer-${index}-targets`, multiple: many,
-      options: playerOptions(pool, prayer.targets ?? [], !many), data: " data-prep-prayer-target", disabled: closed });
-    if (many) fields += selectField({ label: t("prep.effect.count"), name: `prayer-${index}-count`, options: d3Options(prayer.count), disabled: closed });
+      die: [3, 6, 7, 8, 16].includes(roll) && pool.length ? "players" : null, countField: many ? `prayer-${index}-count` : "",
+      options: playerOptions(pool, prayer.targets ?? [], !many), data: ` data-prep-prayer-target data-key="targets-${index}-${roll}"`, disabled: closed });
+    if (many) fields += selectField({ label: t("prep.effect.count"), name: `prayer-${index}-count`, die: 3, options: d3Options(prayer.count), disabled: closed });
     if (roll === 16) {
       const player = pool.find((each) => each.id === prayer.targets?.[0]);
       const allowed = categoriesForAccess(player?.row.primary ?? []);
@@ -70,8 +73,8 @@ function rookiesCard(effects) {
   const closed = !effects.editable;
   const positions = effects.positions.map((row) => option(row.rowIndex, row.position, Number(rookies.rowIndex) === row.rowIndex)).join("");
   return `<div class="g-prep-effects__card"><h4 class="g-prep-effects__title">${escapeHtml(t("prep.review.rookies"))}</h4><div class="g-prep-effects__pair">`
-    + `${selectField({ label: t("prep.effect.first"), name: "rookieFirst", options: d3Options(rookies.first), disabled: closed })}`
-    + `${selectField({ label: t("prep.effect.second"), name: "rookieSecond", options: d3Options(rookies.second), disabled: closed })}</div>`
+    + `${selectField({ label: t("prep.effect.first"), name: "rookieFirst", die: 3, options: d3Options(rookies.first), disabled: closed })}`
+    + `${selectField({ label: t("prep.effect.second"), name: "rookieSecond", die: 3, options: d3Options(rookies.second), disabled: closed })}</div>`
     + `${selectField({ label: t("prep.effect.position"), name: "rookiePosition", options: positions, disabled: closed })}<p class="g-prep-effects__desc">${escapeHtml(t("prep.effect.rookiesNote"))}</p></div>`;
 }
 
@@ -99,8 +102,15 @@ export function effectsMarkup(model) {
  */
 export function effectsFromForm(form, previous, quantity) {
   const values = typeof form?.getAll === "function" ? form : new FormData(form);
-  const prayers = Array.from({ length: quantity }, (_, index) => ({ roll: Number(values.get(`prayer-${index}-roll`)) || null,
-    targets: values.getAll(`prayer-${index}-targets`).filter(Boolean), count: Number(values.get(`prayer-${index}-count`)) || null, skill: values.get(`prayer-${index}-skill`) || "" }));
+  const prayers = Array.from({ length: quantity }, (_, index) => {
+    const prefix = `prayer-${index}-`, prior = previous.prayers?.[index];
+    const roll = Number(values.get(prefix + "roll")) || null;
+    // The form still contains the old prayer's fields until the new result has been saved.
+    if (prior?.roll && Number(prior.roll) !== roll) return { roll, targets: [], count: null, skill: "" };
+    const targets = values.getAll(prefix + "targets").filter(Boolean);
+    const changed = prior?.targets?.[0] && prior.targets[0] !== targets[0];
+    return { roll, targets, count: Number(values.get(prefix + "count")) || null, skill: changed ? "" : values.get(prefix + "skill") || "" };
+  });
   return { ...previous, prayers, markTarget: values.get("markTarget") || "",
     rookies: { first: Number(values.get("rookieFirst")) || null, second: Number(values.get("rookieSecond")) || null, rowIndex: Number(values.get("rookiePosition")) } };
 }

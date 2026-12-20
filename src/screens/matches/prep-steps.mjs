@@ -9,6 +9,7 @@
  * The weather is one per match (the owner's M2 answer): both rows of D6 are pressable, by either coach. What cannot be
  * written — a match begun, a round closed, a roster confirmed — is drawn closed (`aria-disabled`).
  */
+import { withAutoRoll } from "../../ui/auto-roll.mjs";
 import { escapeHtml } from "../../core/dom.mjs";
 import { formatMoney } from "../../core/format.mjs";
 import { t } from "../../core/i18n.mjs";
@@ -42,7 +43,7 @@ function facesMarkup({ name, faces, value, closed, data }) {
   const entry = faces.includes(value) ? value : faces[0];
   const items = faces.map((face) => `<button type="button" class="g-prep__face" role="radio" aria-checked="${face === value}" tabindex="${face === entry ? 0 : -1}"`
     + `${closed ? ' aria-disabled="true"' : ""} data-prep-die="${face}">${face}</button>`).join("");
-  return `<div class="g-prep__faces g-prep__faces--${faces.length}" role="radiogroup" aria-label="${escapeHtml(name)}" ${data}>${items}</div>`;
+  return withAutoRoll(`<div class="g-prep__faces g-prep__faces--${faces.length}" role="radiogroup" aria-label="${escapeHtml(name)}" ${data}>${items}</div>`, faces.length, name, closed);
 }
 
 /** A team's head in a card: its name and a line under it, a chip at the right. */
@@ -63,6 +64,7 @@ export function fansMarkup(model) {
   const ours = `<div class="g-prep__panel">${teamHead(own.name, t("prep.fans.dedicated", { count: own.dedicatedFans }), renderStatusChip({ label: t("prep.fans.you"), tone: "live" }))}`
     + `${label(t("prep.fans.roll"))}${facesMarkup({ name: t("prep.fans.roll"), faces: [1, 2, 3], value: own.fansRoll, closed: model.readonly, data: "data-prep-fans" })}`
     + `${resultRow(t("prep.fans.factor"), own.fanFactor ? String(own.fanFactor) : "—", true)}</div>`;
+  if (other.proxy) return note(t("finals.proxyHint")) + ours + note(t("prep.proxyBudget"));
   const chip = other.fansRoll ? renderStatusChip({ label: t("prep.fans.rolled"), tone: "live" }) : renderStatusChip({ label: t("prep.fans.waiting"), tone: "wait" });
   const theirs = `<div class="g-prep__panel">${teamHead(other.name, t("prep.fans.dedicated", { count: other.dedicatedFans }), chip)}`
     + `${resultRow(other.fansRoll ? t("prep.fans.theirs", { roll: other.fansRoll }) : t("prep.fans.factor"), other.fanFactor ? String(other.fanFactor) : "—", false)}</div>`;
@@ -146,7 +148,7 @@ export function rosterMarkup(model) {
   return `<div class="g-prep__panel g-prep__panel--list">${head}<ul class="g-prep__players">${rows}</ul></div>`
     + `<div class="g-prep__panel"><h3 class="g-prep__h3">${escapeHtml(t("prep.roster.journeymen"))}</h3>${note(t("prep.roster.journeymenNote", { count: model.own.lineup }))}`
     + `<div class="g-prep__hires">${hires}</div></div>${note(t("prep.roster.lockNote"))}`
-    + `<details class="g-prep__more"><summary class="g-prep__summary">${escapeHtml(t("prep.roster.opponent"))}</summary><ul class="g-prep__players">${theirs}</ul></details>`;
+    + (rival.proxy ? "" : `<details class="g-prep__more"><summary class="g-prep__summary">${escapeHtml(t("prep.roster.opponent"))}</summary><ul class="g-prep__players">${theirs}</ul></details>`);
 }
 
 /** «Perfect Conditions · autumn»: the weather and its time of year, for the start's card. */
@@ -207,6 +209,7 @@ function reviewCard(model, which, data) {
  * @param {{phone?: boolean}} [options]
  */
 export function reviewMarkup(model, data, { phone = true } = {}) {
+  if (model.other.proxy) return (phone ? weatherLine(model, data) : "") + reviewCard(model, "own", data) + note(t("prep.proxyStart"));
   return `${phone ? weatherLine(model, data) : ""}<div class="g-prep__sides">${reviewCard(model, "own", data)}${reviewCard(model, "other", data)}</div>${note(t("prep.review.note"))}`;
 }
 

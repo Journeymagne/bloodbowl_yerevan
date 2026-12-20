@@ -22,6 +22,7 @@
  * name, a `role="radio"` per face, the chosen one checked and the only one in the tab order (none chosen: the first).
  * What cannot be written is drawn closed (`aria-disabled`, a stepper `disabled`).
  */
+import { withAutoRoll } from "../../ui/auto-roll.mjs";
 import { escapeHtml } from "../../core/dom.mjs";
 import { formatMoney } from "../../core/format.mjs";
 import { t } from "../../core/i18n.mjs";
@@ -64,7 +65,7 @@ export function facesMarkup({ name, faces, value, closed, data }) {
   const entry = faces.includes(value) ? value : faces[0];
   const items = faces.map((face) => `<button type="button" class="g-prep__face" role="radio" aria-checked="${face === value}" tabindex="${face === entry ? 0 : -1}"`
     + `${closed ? ' aria-disabled="true"' : ""} data-die="${face}">${face}</button>`).join("");
-  return `<div class="g-prep__faces g-prep__faces--${faces.length === 6 ? 6 : 3}" role="radiogroup" aria-label="${escapeHtml(name)}" ${data}>${items}</div>`;
+  return withAutoRoll(`<div class="g-prep__faces g-prep__faces--${faces.length === 6 ? 6 : 3}" role="radiogroup" aria-label="${escapeHtml(name)}" ${data}>${items}</div>`, faces.length, name, closed);
 }
 
 /** The chip of the opponent's line a desk puts over its button (DeskPostResult.html, DeskPostPlayers.html): the accent once the opponent has done their part. */

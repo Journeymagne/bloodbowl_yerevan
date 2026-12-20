@@ -42,7 +42,6 @@ export const STRINGS = Object.freeze({
     tipEdits: "Если сохранение не прошло, повторите его, когда сайт заработает.",
     tipQuestionsTitle: "Вопросы",
     tipQuestions: "Пишите администратору лиги в чат лиги в Telegram.",
-    footer: "Неофициальный фанатский справочник лиги",
   }),
   en: Object.freeze({
     documentTitle: "Gata League · maintenance",
@@ -77,7 +76,6 @@ export const STRINGS = Object.freeze({
     tipEdits: "If a save did not go through, repeat it once the site is back.",
     tipQuestionsTitle: "Questions",
     tipQuestions: "Ask the league administrator in the league's Telegram chat.",
-    footer: "An unofficial fan reference for the league",
   }),
 });
 

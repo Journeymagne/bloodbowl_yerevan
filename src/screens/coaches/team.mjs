@@ -120,7 +120,7 @@ function telegramMarkup({ handle, href }) {
 }
 
 /** The Roster's columns, as labels: the order is the model's (who misses the next match last, then the SPP), not a sort of the reader's. */
-const COLUMNS = () => rosterColumns().map((column) => ({ ...column, sortable: false }));
+const COLUMNS = phone => rosterColumns(phone).map((column) => ({ ...column, sortable: false }));
 
 const squadRow = (line) => ({
   key: line.key,
@@ -141,7 +141,7 @@ function squadMarkup(model) {
   let body = squadWords(t("opponent.noRace"));
   if (model.raceKnown) {
     body = model.squad.length
-      ? renderRosterTable({ label: t("teamRoster.tableLabel", { team: model.name }), columns: COLUMNS(), groups: rosterGroups(), rows: model.squad.map(squadRow) })
+      ? renderRosterTable({ label: t("teamRoster.tableLabel", { team: model.name }), columns: COLUMNS(model.phone), groups: rosterGroups(), rows: model.squad.map(squadRow) })
       : squadWords(t("teamRoster.empty"));
   }
   return `<section class="g-opp__squad" aria-labelledby="opp-squad">${head}${body}</section>`;

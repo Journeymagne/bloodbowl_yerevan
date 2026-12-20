@@ -143,7 +143,7 @@ export async function readCoach(db, userId, viewer) {
               team.activated_at, team.in_active_season, team.created_at, team.updated_at,
               (SELECT count(*) FROM match_pairing_context AS pairing
                 WHERE team.id IN (pairing.home_team_id, pairing.away_team_id)
-                  AND pairing.home_team_id IS NOT NULL AND pairing.away_team_id IS NOT NULL
+                  AND pairing.home_team_id IS NOT NULL AND (pairing.away_team_id IS NOT NULL OR pairing.finals_proxy)
                   AND pairing.result_status = 'confirmed') AS matches,
               (SELECT count(*) FROM season_pairings AS friendly
                 WHERE friendly.match_kind = 'friendly'

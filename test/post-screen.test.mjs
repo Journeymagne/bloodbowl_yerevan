@@ -50,6 +50,7 @@ const { view } = await import("../src/core/view.mjs");
 const { t } = await import("../src/core/i18n.mjs");
 const { ApiError, API_ERROR } = await import("../src/core/api.mjs");
 const { followEvents } = await import("../src/domain/post-match/events.mjs");
+const { applyPostAction } = await import("../src/domain/post-match/state.mjs");
 const { HOME, RECORDS, act, agreed, begin, data, hurt, payloadOf, players, reach, scored, tap } = await import("./helpers/post-cases.mjs");
 
 const settle = () => new Promise((resolve) => { setImmediate(resolve); });
@@ -458,7 +459,7 @@ it("an answer equal to the draft sends nothing more; an injury chosen and taken 
   await press(sheet().querySelector('[data-after-injury="h3"] [data-code="none"]'));
   await flush();
   assert.deepEqual(writes().slice(1).map((call) => call.body.action.injuries.h3), [{ code: "miss", retire: false }, { code: "none", retire: false }]);
-  // A Lasting Injury waits for its characteristic: nothing goes, «Next: roster» says why; the characteristic goes.
+  // A Lasting Injury waits for its characteristic: nothing goes, «Next: team» says why; the characteristic goes.
   await press(sheet().querySelector('[data-after-injury="h3"] [data-code="lasting"]'));
   assert.equal(writes().length, 3);
   await pressCta();
@@ -670,7 +671,7 @@ it("a new score rebuilds the side from the records, and the mismatch is said on 
   await pressCta();
   assert.deepEqual(writes()[0].body.action.home, { touchdowns: 3, casualties: 3 });
   assert.ok(view.querySelector('.g-after__alert[role="alert"]').textContent.includes(t("after.mismatch")));
-  // Agreed, the income in: the Players step says it, and «Next: roster» stays closed with why.
+  // Agreed, the income in: the Players step says it, and «Next: team» stays closed with why.
   await visit(reach(act(rescored, "away", { type: "agree-result" }), { home: 2, away: 2 }));
   assert.ok(view.querySelector('.g-after__alert[role="alert"]').textContent.includes(t("after.mismatch")));
   assert.ok(cta().hasAttribute("disabled"));
@@ -774,6 +775,36 @@ it("changing the score after it is agreed asks first", async () => {
   assert.equal(writes().length, 0);
 });
 
+for (const phone of [true, false]) it(`MVP draw on ${phone ? "phone" : "desktop"}: three nominees, one persisted D3`, async () => {
+  const post = at({ home: 2, away: 2 });
+  await visit(post, { phone });
+  await press(view.querySelector("[data-after-nominate]"));
+  const roll = () => view.querySelector("[data-after-roll-mvp]");
+  const choose = id => press(view.querySelector(`[data-after-candidate="${id}"]`));
+  const candidates = ["h3", "h6", "h4"];
+  await choose("h3");
+  await choose("h6");
+  assert.ok(roll().hasAttribute("disabled"));
+  await choose("h4");
+  assert.ok(!roll().hasAttribute("disabled"));
+  assert.equal(writes().length, 0);
+  const action = { type: "roll-mvp", candidates, slot: 0 };
+  const rolled = applyPostAction(post, "home", action, data, sides => { assert.equal(sides, 3); return 2; });
+  const gate = api.hold(WRITE);
+  await press(roll());
+  await press(roll());
+  assert.deepEqual(writes().map(call => call.body.action), [action]);
+  gate.release({ status: 200, body: payload(rolled) });
+  await flush();
+  assert.ok(view.textContent.includes("D3 → 2 · MVP #6 H. Player 6 · +5 SPP"));
+  assert.ok(!view.querySelector("[data-after-nominate]"));
+  assert.ok(!view.querySelector("[data-after-clear-mvp]"));
+  api.assertAnswered();
+  await visit(rolled, { phone });
+  assert.ok(view.textContent.includes("D3 → 2 · MVP #6 H. Player 6 · +5 SPP"));
+  assert.ok(!view.querySelector("[data-after-nominate]"));
+});
+
 it("reopen and reset-side ask first", async () => {
   const post = at({ home: 3, away: 2 });
   await visit(post, { step: "players" });
@@ -802,7 +833,7 @@ it("reopen and reset-side ask first", async () => {
   const wire = readFileSync(new URL("../src/screens/matches/post-wire.mjs", import.meta.url), "utf8");
   assert.match(wire, /const ask = \(message, reset = ""\) => confirmAction\(reset \? \{ message, confirmLabel: reset\.replace\(\/…\$\/, ""\), destructive: true \} : \{ message \}\);/);
   assert.match(wire, /\["after\.reopenAsk", "after\.reopen"\] : \["after\.resetAsk", "after\.reset"\]/);
-  assert.match(wire, /await ask\(t\("after\.changeAsk"\)\)/);
+  assert.match(wire, /await ask\(t\(model\.other\.proxy \? "after\.proxyScore" : "after\.changeAsk"\)\)/);
   for (const locale of ["en", "ru"]) {
     const words = JSON.parse(readFileSync(new URL(`../src/i18n/${locale}.json`, import.meta.url), "utf8"));
     for (const key of ["after.reopen", "after.reset"]) assert.ok(words[key].replace(/…$/, "").trim().length > 3, `${locale} ${key}`);
@@ -1090,7 +1121,7 @@ it("treasury dice are kept while the opponent progresses independently", async (
   api.assertAnswered();
 });
 
-it("a veteran who missed the match gets his die after a full concession, and «Next: roster» opens", async () => {
+it("a veteran who missed the match gets his die after a full concession, and «Next: team» opens", async () => {
   const none = { home: [], away: [] };
   const three = ["Block", "Dodge", "Catch"].map((skill) => ({ type: "primary", grants: { skill } }));
   const roster = HOME.map((player) => (player.id === "h9" ? { ...player, advancements: three } : player));
@@ -1177,7 +1208,7 @@ it("an answer that comes after the coach left still reads the games, and the tea
   assert.deepEqual([calls("GET /api/teams").length, calls("GET /api/games").length], [0, 1]);
 });
 
-it("a Players press made while «Next: roster» is on its way is not sent once the step closed, and is said lost", async () => {
+it("a Players press made while «Next: team» is on its way is not sent once the step closed, and is said lost", async () => {
   const first = saved(at({ home: 2, away: 2 }), { mvps: ["h3"] });
   for (const step of ["", "players"]) {
     await visit(first, { step });

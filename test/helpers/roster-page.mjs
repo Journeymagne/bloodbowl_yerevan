@@ -79,6 +79,8 @@ export function coach({ teamAnswer = team(), fallen = FALLEN, open = null } = {}
   api.reply("GET /api/teams/t1/events", 200, { events: [], revision: teamAnswer.revision });
   api.reply("GET /api/teams/t1/fallen", 200, { fallen });
   api.reply("GET /api/games", 200, { games: [], currentGames: [] });
+  api.reply("GET /api/games/g2/preparation", 200, { fixture: { id: "g2" }, preparation: { status: "in_progress", home: { team: teamAnswer }, away: { team: { id: "r1" } } },
+    snapshots: { home: { team: teamAnswer, players: [], fanFactor: 4 } } });
   // A phone's profile reads the player's career by match (stage 07d, Task 24), and a fallen player's page his (stage 07e):
   // none of the team's matches yet.
   for (const id of [...PLAYERS, ...FALLEN.map(({ player }) => player)].map((player) => player.id)) {

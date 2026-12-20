@@ -11,7 +11,7 @@ import { assertBreakpoints, mediaText } from "./helpers/css.mjs";
 
 const frame = el(document, "div", { id: "app-frame", "data-shell": "guest" },
   el(document, "aside", { id: "side-nav" }), el(document, "header", { id: "app-header" }),
-  el(document, "section", { id: "app-view" }), el(document, "footer", { id: "site-footer" }));
+  el(document, "section", { id: "app-view" }));
 document.body.appendChild(frame);
 // K9b: before the shell is imported, which reaches the API through the client that picks `fetch` up when it loads.
 const api = installFakeApi();
@@ -62,8 +62,8 @@ test("a language button asks the app, and scrolling folds the header", () => {
   assert.ok(document.querySelector("#app-header").classList.contains("g-appbar--compact"));
 });
 
-test("the footer line under the content reads on the page", () => {
-  assertReadable("src/shell/frame.css", ".g-site-footer", "color", ["--page"], 4.5);
+test("the frame has no dated legal notice", () => {
+  assert.doesNotMatch(read("index.html"), /site-footer|#\/legal/);
 });
 
 test("the page has no 2.x chrome left", () => {
@@ -211,9 +211,9 @@ test("no link a guest is shown, on any page, is one the router sends on: My Team
   const hrefs = new Set([...read("index.html").matchAll(/href="(#[^"]*)"/g)].map(([, href]) => href));
   for (const name of ROUTE_NAMES) {
     refreshShell({ name, params: {} });
-    for (const link of document.querySelectorAll("#app-header a, #side-nav a, #site-footer a")) hrefs.add(link.getAttribute("href"));
+    for (const link of document.querySelectorAll("#app-header a, #side-nav a")) hrefs.add(link.getAttribute("href"));
   }
-  assert.ok(hrefs.has("#/legal") && hrefs.has("#/login"), "the guest's links were collected");
+  assert.ok(!hrefs.has("#/legal") && hrefs.has("#/login"), "the guest's links were collected");
   for (const href of hrefs) {
     assert.doesNotMatch(href, /my-teams/);
     assert.equal(resolveRedirect(routeFromHash(href), { signedIn: false, hash: href }).target, null, href);
@@ -236,7 +236,7 @@ test("a guest's sign-in link, in the header or the SideNav, keeps the page they 
 test("the footer under the content carries the data date; the date is read when the data is there", () => {
   state.auth.currentUser = null;
   refreshShell({ name: "season", params: {} });
-  assert.match(document.querySelector("#site-footer .g-site-footer").textContent, /^Updated 07\/10\/2026 · /);
+  assert.equal(document.querySelector(".g-site-footer"), null);
 });
 
 // Stage 13 (decision 6): `overflow-x: hidden` made .g-main a box that scrolls (though it never does), the one a sticky

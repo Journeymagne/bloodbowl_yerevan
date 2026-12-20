@@ -1,12 +1,10 @@
 /*
  * The desktop SideNav (shell/side-nav.mjs): a column on the header colour, the
- * team at the top, the places to go, and the match card, the language and the
- * footer line at the bottom. `#side-nav` carries `g-sidenav`. Which viewport
+ * team at the top, the places to go, and the match card and language switch at the bottom. `#side-nav` carries `g-sidenav`. Which viewport
  * shows it (from 901px) is the frame's, not this sheet's.
  *
  * Everything pressable is 44px. The crest is drawn at the prototype's 36×41
- * (DeskOverview.html). The footer's base style is the frame's (a quiet line on
- * the page); here it sits on the header colour.
+ * (DeskOverview.html).
  */
 .g-sidenav {
   box-sizing: border-box;
@@ -130,7 +128,7 @@
   color: var(--header-ink);
 }
 
-/* The match card, a guest's way in, then the language and the footer under a rule. */
+/* The match card, a guest's way in, then the language switch under a rule. */
 .g-sidenav__bottom {
   display: flex;
   flex-direction: column;
@@ -314,20 +312,6 @@
 }
 .g-lang__item[aria-pressed="true"] { color: var(--header-ink); }
 .g-lang__item[aria-pressed="true"]::before { background: color-mix(in srgb, var(--header-ink) 14%, transparent); }
-
-/* The footer line on the header colour. Its link is underlined, and padded to a 44px target without moving the lines. */
-.g-sidenav .g-site-footer {
-  margin: 0;
-  color: var(--header-tab);
-  font: 400 11px/1.5 var(--font-body);
-  text-transform: none;
-  letter-spacing: 0;
-}
-.g-sidenav .g-site-footer a {
-  padding: 16px 0;
-  color: var(--header-muted);
-  text-decoration: underline;
-}
 
 /* The ring of base.css is --accent-text, which is under 3:1 on the light palettes' header. */
 .g-sidenav :focus-visible { outline-color: var(--header-ink); }

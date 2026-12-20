@@ -40,6 +40,7 @@ const DONE_STATES = new Set(["rolled", "weatherSet", "locked", "confirmed"]);
  */
 function sideOf(prep, name) {
   const side = prep[name];
+  if (side.proxy) return { side: name, name: t("finals.proxy"), proxy: true, ctv: calculateMatchCtv(prep.home).total };
   const ctv = calculateMatchCtv(side);
   const dedicatedFans = Number(side.roster.dedicatedFans) || 0;
   return {
@@ -74,6 +75,7 @@ export function weatherTable(data, weather) {
 
 /** A done step's summary for a desk's list of steps (DeskPreReview.html): «Fan Factor 5 : 5», the weather, «11 and 9 in the lineup», «15k and 0k». */
 function summaryOf(key, { prep, own, other, data }) {
+  if (other.proxy && key !== "weather") return "";
   if (key === "fans") return t("prep.summary.fans", { own: own.fanFactor ?? "—", other: other.fanFactor ?? "—" });
   if (key === "weather") return (data && weatherTable(data, prep.weather).result?.name) || "—";
   if (key === "roster") return t("prep.summary.roster", { own: own.lineup, other: other.lineup });
@@ -188,7 +190,7 @@ function inducementsOf({ prep, sideName, data, category, readonly }) {
     id: item.id, title: item.title, note: noteOf(item), cost: item.cost, quantity: Number(side.basket[item.id] || 0), limit: item.limit,
     reason: reasonOf(item, read), star: item.category === "stars", slots: item.slots }));
   const bought = catalog.filter((item) => side.basket[item.id]).map((item) => ({ title: item.title, quantity: side.basket[item.id], cost: item.cost * side.basket[item.id] }));
-  return { turn: turnOf(prep, sideName), spentByOther: basketTotals(other, data).cost, petty: budget.pettyCash, bonus: budget.bonus,
+  return { turn: turnOf(prep, sideName), spentByOther: other.proxy ? 0 : basketTotals(other, data).cost, petty: budget.pettyCash, bonus: budget.bonus,
     treasuryUpTo: budget.treasuryLimit, chosen: budget.chosen, remaining: budget.remaining, maximum: budget.maximum, share: shareOf(budget),
     ...hintOf(budget), category, rows, stars: { used: totals.slots, of: slots }, editable: !lockedReason, locked: Boolean(lockedReason), lockedReason,
     bought, canChoose: budget.canChoose, effects: effectsOf(side, data, !lockedReason) };
@@ -279,7 +281,7 @@ export function prepModel(payload, sideName, step, ui = {}) {
   const readonlyWhy = prep.status === "in_progress" ? "started" : payload.fixture.closed ? "closed" : "";
   const isAdmin = Boolean(payload.isAdmin);
   const words = matchWords(payload.fixture);
-  const versus = { home: prep.home.team.name, away: prep.away.team.name };
+  const versus = { home: prep.home.team.name, away: prep.away.proxy ? t("finals.proxy") : prep.away.team.name };
   let budget = null;
   try {
     budget = data ? matchBudget(prep, sideName, data) : null;
@@ -288,7 +290,7 @@ export function prepModel(payload, sideName, step, ui = {}) {
   }
   const readonly = Boolean(readonlyWhy);
   const inducements = key === "inducements" ? inducementsOf({ prep, sideName, data, category: ui.category === "stars" ? "stars" : "help", readonly }) : null;
-  const opponent = readonly ? { state: "", done: false, text: "" } : key === "inducements" ? inducementsOpponent(inducements, other) : opponentOf(key, prep, other);
+  const opponent = readonly || other.proxy ? { state: "", done: false, text: "" } : key === "inducements" ? inducementsOpponent(inducements, other) : opponentOf(key, prep, other);
   return {
     gameId, teamId: own.teamId, isAdmin, sideName, step: key, stepIndex: shown, current,
     steps: stepsOf({ gameId, current, shown, prep, own, other, data }),

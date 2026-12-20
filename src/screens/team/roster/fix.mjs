@@ -34,6 +34,7 @@ import { prepResetWords } from "./panel.mjs";
 import { closedMarkup, gaveWords, undoClosed } from "./player-access.mjs";
 import { playerAt, savePlayerSheet, seededSheetOf } from "./player-save.mjs";
 import { editCheck } from "./player-sheets.mjs";
+import { adminForm, adminPlayerMarkup, changeAdminForm } from "./admin-player.mjs";
 import { fixPlayer, refusalWordsOf } from "./save.mjs";
 import { FIX_SHEET, PLAYER_FRAME, footButton } from "./sheets.mjs";
 
@@ -61,6 +62,7 @@ const nameOf = (skill) => (typeof skill === "string" ? skill : String(skill?.nam
  * fix, and a read that changes only them keeps it (fix round 2).
  */
 const seedOf = (player) => JSON.stringify([
+  player.adminEdit, player.acquiredHatreds, player.isCaptain,
   playerInjuries(player), countToNumber(player.extendedContracts), String(player.rowIndex),
   PLAYER_STATS.map((stat) => countToNumber(player.statMods?.[stat])), (player.favouredSkills ?? []).map(nameOf), (player.extraSkills ?? []).map(nameOf),
   (player.advancements ?? []).map((advancement) => advancement?.grants?.skill ?? ""),
@@ -100,7 +102,8 @@ function fixCheck({ race, draft }, line, form) {
  * @param {{draft: object}} where @param {import("./model.mjs").PlayerLine} line
  * @param {import("../../../domain/roster/edits.mjs").PlayerFix} form
  */
-export const fixChanged = ({ draft }, line, form) => JSON.stringify(form) !== JSON.stringify(fixFormOf(draft.players[line.index]));
+const formOf = (player, admin) => ({ ...fixFormOf(player), ...(admin ? { admin: adminForm(player) } : {}) });
+export const fixChanged = ({ draft, admin }, line, form) => JSON.stringify(form) !== JSON.stringify(formOf(draft.players[line.index], admin));
 
 /** A block of the fix: its title over what it holds; one whose single row names it has none ("": the same words twice). */
 function blockMarkup(title, html) {
@@ -232,18 +235,19 @@ export function fixSheetMarkup({ line, screen, sheet }) {
   const { form, refusal = "", reason = "" } = sheet;
   const fix = fixCheck(screen, line, form);
   const probe = (change) => fixRefusal(screen.race, screen.draft, line.id, { ...form, ...change });
-  const blocks = [injuriesMarkup(line, form), statsMarkup(line, fix, form, probe), contractsMarkup(form), favouredMarkup(screen, fix, form), legacyMarkup(fix, form),
+  const blocks = [adminPlayerMarkup(screen, fix, form.admin, fix.refusal?.code === "ADMIN_VALUE"),
+    injuriesMarkup(line, form), statsMarkup(line, fix, form, probe), contractsMarkup(form), favouredMarkup(screen, fix, form), screen.admin ? "" : legacyMarkup(fix, form),
     advancementsMarkup(line, screen, fixChanged(screen, line, form))];
   const prep = screen.mode.kind === "prep" ? `<p class="g-player-sheet__prep">${escapeHtml(prepResetWords())}</p>` : "";
-  const said = refusal || (fix.refusal ? wordsOf(fix.refusal) : "");
+  const said = refusal || (fix.refusal && fix.refusal.code !== "ADMIN_VALUE" ? wordsOf(fix.refusal) : "");
   const alert = said ? `<p class="g-player-sheet__refusal" role="alert">${escapeHtml(said)}</p>` : "";
   // No «Cancel»: «‹» goes back to his edit, which opened it (player.mjs's `onSheetBack`).
   return renderSheet({
     id: FIX_SHEET,
     className: PLAYER_FRAME,
     at: 120,
-    title: t("teamPlayer.fix.title"),
-    sub: t("teamPlayer.fix.sub"),
+    title: screen.admin ? line.name : t("teamPlayer.fix.title"),
+    sub: t(screen.admin ? "teamPlayer.admin.open" : "teamPlayer.fix.sub"),
     canGoBack: true,
     bodyHtml: `${blocks.join("")}${valueMarkup(line.value, playerCurrentCost(fix.row, fix.after))}${prep}${alert}`,
     footHtml: footButton({ label: t("teamPlayer.edit.save"), kind: "primary", data: { fixSave: true }, disabled: !reason && (Boolean(fix.refusal) || !fix.changed), reason }),
@@ -299,10 +303,14 @@ export function fixHandlers(saving, lent) {
       const reason = player.reason || (editCheck(player.where.draft, player.line, sheet.form).changed ? t("teamPlayer.fix.saveFirst") : "");
       if (reason) toast(reason);
       else {
-        visit.sheet = { kind: "fix", key, form: fixFormOf(player.stored), seed: seedOf(player.stored), refusal: "" };
+        visit.sheet = { kind: "fix", key, form: formOf(player.stored, player.where.admin), seed: seedOf(player.stored), refusal: "" };
         draw();
       }
     },
+    onAdminPlayer: (action, value) => change((form, player) => {
+      const admin = changeAdminForm(form, player, action, value);
+      return admin && { ...form, admin };
+    }),
     onFixStep: ({ key, delta }) => change((form) => stepped(form, key, delta)),
     // One point a press, off or back: never more than the injury took (`healInjuries`), and only for an injury he has.
     onFixLasting: (stat) => change((form, { line }) => (line.injuries.lasting.some((each) => each.stat === stat)

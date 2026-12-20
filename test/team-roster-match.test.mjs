@@ -13,6 +13,51 @@ import {
   alertLine, statChips, status, subLine, subOf, team, teamPlayerUrl, titleOf, toasts, toggle, view, withSpp,
 } from "./helpers/roster-screen.mjs";
 
+for (const phone of [false, true]) test(`live records on ${phone ? "phone" : "desktop"}: temporary effects and a star's CAS exist only in this match`, async () => {
+  await withWindow({ phone }, () => withoutTimers(async () => {
+    coach();
+    gamesAre([LIVE_GAME]);
+    const star = { id: "star-max", temporary: true, kind: "star", number: "★1", name: "Max", skills: ["Chainsaw"] };
+    const ann = { id: "p1", number: "1", name: "Ann", skills: ["Block"], stats: { ar: "9+" } };
+    const home = { team: team(), players: [ann] }, away = { team: { id: "r1", name: "Opponents" }, players: [] };
+    api.reply("GET /api/games/g2/preparation", 200, {
+      fixture: { id: "g2" }, preparation: { status: "in_progress", home, away },
+      snapshots: {
+        home: { ...home, fanFactor: 5, purchases: [{ title: "Bribe", quantity: 2, cost: 100 }], weather: { home: 3, away: 4, season: "Autumn" },
+          players: [{ ...ann, stats: { ar: "10+" }, temporaryEffects: ["Bad Habits", "Blessed Armour"], skills: ["Block", "Loner (2+)"] }, star] },
+        away: { ...away, fanFactor: 3, effects: { prayers: [{ roll: 6, targets: ["p1"] }] } },
+      },
+    });
+    await renderTeamRoster("t1");
+    await settle();
+    const live = () => view.querySelector(".g-live");
+    assert.match(live().textContent, /Bribe × 2/);
+    assert.match(live().textContent, /Opponents/);
+    assert.match(live().textContent, /Perfect Conditions/);
+    assert.match(bodyOf("p1#0").textContent, /Bad Habits, Blessed Armour · Loner \(2\+\), AR 9\+ → 10\+/);
+    fireEvent(live().querySelector('[data-live-toggle="guest-star-max"]'), "click");
+    assert.match(live().textContent, /Chainsaw/);
+    assert.ok(!live().querySelector('[data-action-key="mvps"]'));
+    const event = rowOf({ playerId: star.id, counter: "casualties" });
+    api.reply(EVENTS, 201, { event });
+    fireEvent(plus("casualties", live()), "click");
+    await settle();
+    assert.deepEqual(posts().map(call => call.body), [{ pairingId: "g2", playerId: "star-max", counter: "casualties", delta: 1 }]);
+    assert.match(live().textContent, /Max · TD 0 · CAS 1/);
+    assert.equal(patches().length, 0);
+    fireEvent(outsideSwitch(), "click");
+    assert.equal(live(), null);
+    assert.doesNotMatch(bodyOf("p1#0").textContent, /Loner/);
+    fireEvent(outsideSwitch(), "click");
+    gamesAre([]);
+    await invalidateGames();
+    await settle();
+    assert.equal(live(), null);
+    assert.doesNotMatch(bodyOf("p1#0").textContent, /Loner/);
+    api.assertAnswered();
+  }));
+});
+
 // The roster screen during a preparation and a match (stage 07a, Tasks 11 and 12): the banners, the taps of the match
 // and the switch that makes them edits outside it, the match that ends, and an injury recorded in the match. The page
 // is test/helpers/roster-screen.mjs; the other parts of the roster's tests are named there.

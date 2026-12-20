@@ -5,6 +5,12 @@ export const POST_STEPS = ['result', 'fans', 'players', 'roster', 'finance', 'ne
 export const PLAYERS_STAGE = POST_STEPS.indexOf('players');
 export const POST_STATS = ['touchdowns', 'casualties', 'knockouts', 'completions', 'catches', 'interceptions', 'throws', 'landings', 'bonus', 'crowdCasualties', 'foulCasualties'];
 export const INJURIES = ['none', 'badly-hurt', 'miss', 'niggling', 'lasting', 'dead'];
+
+// BB2025 Casualty Table and Characteristic Reduction Table, indexed by the die minus one.
+export const CASUALTY_D16 = Object.freeze([
+  ...Array(8).fill('badly-hurt'), 'miss', 'miss', 'niggling', 'niggling', 'lasting', 'lasting', 'dead', 'dead',
+]);
+export const LASTING_D6 = Object.freeze(['ar', 'ar', 'ma', 'pa', 'ag', 'st']);
 export const RESULT_MODES = ['played', 'technical', 'conceded', 'conceded-safe'];
 export const FAVOURED_ROLLS = { Undivided: 1, Hashut: 4, Slaanesh: 6, Nurgle: 7, Khorne: 8, Tzeentch: 6 };
 export const postError = (code, params = {}) => matchError(code, params);

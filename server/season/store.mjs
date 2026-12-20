@@ -135,7 +135,7 @@ export async function loadUserGameRows(userId, pairingId = null, includeAll = fa
   }
   const result = await pool.query(
     `SELECT match_pairing_context.*, ${postMatchStatus("match_pairing_context")} FROM match_pairing_context
-     WHERE (${pairingFilter}) AND (match_kind <> 'finals' OR (round_status <> 'draft' AND away_entry_id IS NOT NULL))
+     WHERE (${pairingFilter}) AND (match_kind <> 'finals' OR (round_status <> 'draft' AND (away_entry_id IS NOT NULL OR finals_proxy)))
      ORDER BY COALESCE(season_created_at,created_at) DESC, round_number DESC NULLS LAST, table_number ASC`,
     params,
   );

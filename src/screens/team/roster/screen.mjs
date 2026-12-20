@@ -23,6 +23,7 @@ import { adminOf } from "./source.mjs";
 import { adminSheetOf, adminWriting } from "./admin-block.mjs";
 import { keyed, sheetOf } from "./injury.mjs";
 import { recordsOf } from "./match-taps.mjs";
+import { liveLines, liveView } from "./live.mjs";
 import { markSheetOf } from "./marks.mjs";
 import { marketSheetOf } from "./market.mjs";
 import { playerSheetOf } from "./player.mjs";
@@ -71,6 +72,7 @@ export const reading = (visit) => visit.answered !== visit.reads;
  */
 export function lockOf(teamId, save, visit, mode) {
   if (visit.team?.heldSeasonId) return t("graduation.held");
+  if (visit.claimingBye) return t("teamRoster.bye.saving");
   if (!state.games.loaded || state.games.loading) return t("teamRoster.gamesLoading");
   if (state.games.error) return state.games.error;
   if (reading(visit)) return t(mode.kind === "match" || visit.stale ? "teamRoster.readingRecords" : "teamRoster.gamesLoading");
@@ -115,7 +117,8 @@ export function screenOf(teamId, visit, memory) {
   const mode = modeOf(teamId);
   const outside = outsideOf(memory, mode);
   const { race, draft, lines: own, fallen: dead } = linesOf(visit, mode);
-  const lines = sortLines(own, memory.sort).map((line) => ({ ...line, sessionSpp: sessionSppOf(memory, line), sessionOutside: sessionSppOf(memory, line, { outside: true }) }));
+  const live = liveView(visit, mode, outside);
+  const lines = sortLines(liveLines(own, live), memory.sort).map((line) => ({ ...line, sessionSpp: sessionSppOf(memory, line), sessionOutside: sessionSppOf(memory, line, { outside: true }) }));
   const fallen = sortLines(dead, memory.sort);
   const save = saveState(teamId);
   // `admin` is the admin's visit (source.mjs), null for the coach's: its sheets offer no roll on the site and undo any death.
@@ -137,7 +140,7 @@ export function screenOf(teamId, visit, memory) {
   const team = where.admin && visit.team ? { ...visit.team, ...savedIdentity(teamId) } : visit.team;
   return {
     teamId, team, race, data: state.data, lines, fallen, memory, sheet, error: visit.error, loading: visit.loading, phone: isPhone(),
-    ...where, records: recordsOf(visit, mode), player: visit.player, rolls: visit.rolls, careers: visit.careers, careerOpen: visit.careerOpen,
+    ...where, live, records: recordsOf(visit, mode), player: visit.player, rolls: visit.rolls, careers: visit.careers, careerOpen: visit.careerOpen,
     owner: visit.admin?.owner ?? null, inMatch: Boolean(visit.admin?.inMatch), matches: visit.admin?.matches ?? [],
   };
 }

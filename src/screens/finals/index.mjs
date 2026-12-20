@@ -1,3 +1,4 @@
+import { wireAutoRolls } from "../../ui/auto-roll.mjs";
 import { escapeHtml, focusLost, listenerGroup } from "../../core/dom.mjs";
 import { t } from "../../core/i18n.mjs";
 import { onScreenLeave } from "../../core/screen-lifecycle.mjs";
@@ -14,7 +15,8 @@ import { adminHeadMarkup, adminRefusalMarkup, isAdminViewer } from "../admin/fra
 import { attendanceMarkup, auditMarkup, controlsMarkup, selectedEntries, teamName } from "./admin.mjs";
 import { bracketMarkup, coachMatchMarkup, podiumMarkup, roundsMarkup, standingsMarkup } from "./board.mjs";
 import { wireDraftCards } from "./swap.mjs";
-import { actionReason, decisionMarkup, forceConfirmation, resultBody, resultDraft, resultMarkup } from "./score.mjs";
+import { actionReason, decisionMarkup, forceConfirmation, opponentBody, opponentEditor, opponentMarkup,
+  resultBody, resultDraft, resultMarkup } from "./score.mjs";
 
 const url = (id, admin) => (admin ? "#/administration/finals" : "#/finals") + (id ? `/${encodeURIComponent(id)}` : "");
 const endpoint = (id) => "/api/finals" + (id ? `/${encodeURIComponent(id)}` : "");
@@ -67,7 +69,8 @@ function page(visit) {
   const head = { title: t(admin ? "finals.manage" : "finals.title"), sub, phone: true };
   const heading = admin ? adminHeadMarkup({ ...head, section: "finals" }) : renderPageHead({ ...head, metaHtml: navigation(visit) });
   const failure = error && !sheet ? renderCallout({ title: error, tone: "danger" }) : "";
-  const dialog = !sheet ? "" : sheet.pair ? resultMarkup(sheet.pair, finals.entries, sheet.draft, !!visit.busy, error, sheet.action)
+  const dialog = !sheet ? "" : sheet.action === "opponent" ? opponentMarkup(sheet, finals.entries, !!visit.busy, error)
+    : sheet.pair ? resultMarkup(sheet.pair, finals.entries, sheet.draft, !!visit.busy, error, sheet.action)
     : decisionMarkup(sheet, finals, !!visit.busy, error);
   return `<div class="g-finals" data-screen="${admin ? "admin-finals" : "finals"}">${heading}`
     + `<div class="g-finals__body">${admin ? navigation(visit) : ""}<div role="alert">${failure}</div>${content(visit)}</div>${dialog}</div>`;
@@ -123,6 +126,11 @@ function requestFor(visit, action, swap) {
     Object.assign(body, result);
   }
   if (action === "swap") Object.assign(body, { entryId: swap.ids[0], otherEntryId: swap.ids[1] });
+  if (action === "opponent") {
+    const change = opponentBody(visit.sheet);
+    if (!change) return null;
+    Object.assign(body, change);
+  }
   if (["withdraw", "late", "restore"].includes(action)) body.entryId = visit[action];
   if (action === "finish" && visit.bronze) body.bronzeEntryId = visit.bronze;
   if (action === "limit") body.swissRounds = swissRounds;
@@ -158,7 +166,7 @@ async function send(visit, button, swap = null) {
   const reread = outcome.unknown || ["FINALS_CHANGED", "FINALS_LOCKED", "POST_RESULT_LOCKED"].includes(outcome.code)
     || (outcome.answer && (typeof outcome.answer !== "object" || !("finals" in outcome.answer)));
   // A commissioner may also be playing. Refresh the shell even after navigation or a lost reply.
-  const affectsGames = ["start", "result", "withdraw", "late", "restore", "swap", "force", "reopen", "rollback"].includes(action);
+  const affectsGames = ["start", "result", "withdraw", "late", "restore", "swap", "opponent", "force", "reopen", "rollback"].includes(action);
   if (affectsGames && (outcome.answer || reread)) void invalidateGames();
   if (!visit.here) return;
   visit.busy = "";
@@ -180,6 +188,9 @@ async function send(visit, button, swap = null) {
   else if (swap) {
     const moved = [...view.querySelectorAll("[data-swap-team]")].find(card => card.dataset.swapTeam === swap.ids[0]);
     moved?.focus({ preventScroll: true });
+  } else if (action === "opponent") {
+    const edited = [...view.querySelectorAll("[data-edit-opponent]")].find(button => button.dataset.editOpponent === request.body.pairingId);
+    (edited ?? view.querySelector("h1"))?.focus();
   } else if (focusLost(document.activeElement)) {
     const home = request.body.pairingId ? [...view.querySelectorAll("[data-edit-score]")].find((node) => node.dataset.editScore === request.body.pairingId) : null;
     (home ?? view.querySelector("h1"))?.focus();
@@ -204,6 +215,13 @@ function editorEvents(visit, events) {
   };
   events.on("click", "[data-edit-score]", (_, button) => open("result", button.dataset.editScore));
   events.on("click", "[data-force-score]", (_, button) => open("force", button.dataset.forceScore));
+  events.on("click", "[data-edit-opponent]", (_, button) => {
+    if (button.hasAttribute("disabled")) return;
+    const { entries, rounds } = visit.data.finals;
+    const pairs = rounds.find(round => round.status === "draft")?.pairings;
+    const pair = pairs?.find(item => !item.slot && item.id === button.dataset.editOpponent);
+    if (pair) update(visit, { sheet: opponentEditor(pair, pairs, entries), swapEntry: "" });
+  });
   events.own(wireSheets(view, { onClose: () => { visit.sheet = null; visit.error = ""; draw(visit); } }));
   const edit = (values) => {
     if (!visit.sheet || visit.busy) return;
@@ -211,6 +229,8 @@ function editorEvents(visit, events) {
     update(visit, {});
   };
   events.own(wireSegmentedControls(view, (mode) => edit({ mode }), { group: "score" }));
+  events.on("change", "[data-opponent]", (_, input) => edit({ mode: input.value }));
+  events.on("change", "[data-other-opponent]", (_, input) => edit({ otherMode: input.value }));
   events.on("input", "#finals-reason", (_, input) => edit({ reason: input.value }));
   events.on("input", "[data-score-field]", (_, input) => edit({ [input.dataset.scoreField]: input.value === "" ? "" : Number(input.value) }));
   events.on("change", "[data-technical-winner]", (_, input) => edit({ winner: input.value }));
@@ -272,6 +292,7 @@ function boardEvents(visit, events) {
 export async function renderFinals(id = "", admin = false) {
   const visit = { id, admin, userId: state.auth.currentUser?.id, here: true };
   const events = listenerGroup(view);
+  events.own(wireAutoRolls(view));
   onScreenLeave("finals", () => { visit.here = false; events.release(); });
   draw(visit);
   globalThis.scrollTo?.(0, 0);

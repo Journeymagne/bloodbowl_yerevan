@@ -41,7 +41,7 @@ async function readTeamPage(user, team) {
  */
 export function readOpponentTeam(game, teamId) {
   const sides = gameSides(game, teamId);
-  if (!sides) return Promise.resolve(null);
+  if (!sides || game.proxy) return Promise.resolve(null);
   const other = game[sides.other];
   const key = `${state.auth.currentUser?.id ?? ""}:${game.id}:${game.updatedAt ?? ""}:${other.team.id}`;
   if (opponents.has(key)) return opponents.get(key);

@@ -6,6 +6,7 @@ import { bracketStages, minFinalsRounds } from "../../src/domain/finals-format.m
 import { TECHNICAL_REASONS } from "../../src/domain/league-rules.mjs";
 import { scoreShootout } from "../../src/domain/post-match/shootout.mjs";
 import { drawRound, standings } from "./draw.mjs";
+import { setOpponent } from "./opponent.mjs";
 import { actions, loadDraw, qualification } from "./store.mjs";
 import { auditTeam, swap, late, restore, insertEntrant } from "./attendance.mjs";
 import { audit, checkpointManual, closeLiveMatch, requireReason, rollback, reopen } from "./operations.mjs";
@@ -98,7 +99,7 @@ function score(td, other, cas, otherCas, shootout) {
 }
 
 async function record(client, p, body, force = false) {
-  if (!p?.away_entry_id || p.round_status !== "started") throw locked();
+  if ((!p?.away_entry_id && !p?.finals_proxy) || p.round_status !== "started") throw locked();
   const live = p.post_match_status !== "not_started" || p.preparation_status === "in_progress";
   if (force && (!live || p.result_status === "confirmed" || p.post_match_status === "completed")) throw locked();
   if (!force && live) throw httpError(409, "POST_RESULT_LOCKED");
@@ -151,10 +152,11 @@ async function start(client, f, { rounds, matches, entries }) {
   await client.query("UPDATE finals SET status='running',current_round=$2 WHERE id=$1", [f.id, next.round_number]);
   const withdrawn = new Set(entries.filter((e) => e.withdrawn_at).map((e) => e.id));
   for (const p of matches.filter((m) => m.finals_round_id === next.id)) {
-    if (!p.away_entry_id) {
+    if (!p.away_entry_id && !p.finals_proxy) {
       await checkpointManual(client, p);
       await client.query(
-        `UPDATE season_pairings SET home_points=3,home_touchdowns=0,home_casualties=0,
+        `UPDATE season_pairings SET home_points=3,home_touchdowns=1,home_casualties=0,
+        away_points=0,away_touchdowns=0,away_casualties=0,finals_bye_mvps='{}',
         result_status='confirmed',confirmed_at=now(),updated_at=now() WHERE id=$1`,
         [p.id],
       );
@@ -181,7 +183,7 @@ async function withdraw(client, f, { matches, entries }, id) {
       throw locked();
   }
   const p = matches.find((m) => m.round_status === "started" && [m.home_entry_id, m.away_entry_id].includes(id));
-  if (p?.away_entry_id && p.result_status !== "confirmed") await forfeit(client, p, id);
+  if ((p?.away_entry_id || p?.finals_proxy) && p.result_status !== "confirmed") await forfeit(client, p, id);
   await client.query("UPDATE finals_entries SET withdrawn_at=now() WHERE finals_id=$1 AND entry_id=$2", [f.id, id]);
 }
 
@@ -228,7 +230,8 @@ export function changeFinals(id, action, body, actor) {
     } else if (action === "withdraw" && !flags.canDiscard) {
       await withdraw(client, f, data, body.entryId);
       details = { team: team(body.entryId) };
-    } else if (action === "swap" && flags.canSwap) details = await swap(client, f, data, body);
+    } else if (action === "opponent" && flags.canSwap) details = await setOpponent(client, data, body);
+    else if (action === "swap" && flags.canSwap) details = await swap(client, f, data, body);
     else if (action === "late" && flags.canEnroll) details = await late(client, f, data, body);
     else if (action === "restore" && flags.canEnroll) details = await restore(client, f, data, body);
     else if (action === "rollback" && flags.canRollback) {
@@ -242,7 +245,8 @@ export function changeFinals(id, action, body, actor) {
       if (!match || data.entries.some((e) => e.withdrawn_at && [match.home_entry_id, match.away_entry_id].includes(e.id)))
         throw locked();
       details = {
-        team: team(match.home_entry_id), opponent: team(match.away_entry_id), table: match.table_number,
+        team: team(match.home_entry_id), table: match.table_number,
+        ...(match.finals_proxy ? { proxy: true } : match.away_entry_id ? { opponent: team(match.away_entry_id) } : {}),
         reason: action === "force" ? requireReason(body) : undefined,
         ...await record(client, match, body, action === "force"),
       };

@@ -83,6 +83,46 @@ async function visit(playerId = "") {
 const plus = (counter) => openRow().querySelectorAll("[data-action-key]").find((cell) => cell.getAttribute("data-action-key") === counter)
   .querySelector('[data-action-step="1"]');
 
+test("admin changes a starting skill, a learned skill, price and MA in one save, keeping advancement history", async () => {
+  await withoutTimers(async () => withWindow({ phone: false }, async () => {
+    const players = structuredClone(PLAYERS);
+    const first = players[0];
+    Object.assign(first, { rowIndex: 3, spp: { mvps: 2 }, extraSkills: ["Dodge"], advancements: [{ type: "primary", grants: { skill: "Dodge" } }] });
+    admin({ teamAnswer: withPlayers9(players), open: "p1#0" });
+    await visit();
+    const press = selector => fireEvent(view.querySelector(selector), "click");
+    const type = (selector, value, event) => {
+      const field = view.querySelector(selector);
+      field.value = value;
+      fireEvent(field, event);
+    };
+    press("[data-player-edit]");
+    press("[data-player-fix]");
+    press('[data-admin-skill="Block"]');
+    press('[data-admin-skill="Dodge"]');
+    type("#admin-player-add", "Guard", "change");
+    type("#admin-player-price", "-2", "input");
+    assert.ok(view.querySelector("[data-fix-save]").hasAttribute("disabled"));
+    type("#admin-player-price", "125", "input");
+    press('[data-resource-key="fix:stat:ma"] [data-resource-step="1"]');
+    const edit = { add: ["Guard"], remove: ["Block", "Dodge"], value: 125 };
+    const changed = structuredClone(players);
+    Object.assign(changed[0], { adminEdit: edit, statMods: { ma: 1 } });
+    api.reply(ADMIN_PATCH, 200, { team: withPlayers9(changed, { revision: 5 }) });
+    press("[data-fix-save]");
+    await settle();
+    assert.equal(sent(ADMIN_PATCH).length, 1);
+    const saved = sent(ADMIN_PATCH)[0].body.roster.players[0];
+    assert.deepEqual(saved.adminEdit, edit);
+    assert.deepEqual(saved.advancements, first.advancements);
+    assert.equal(saved.statMods.ma, 1);
+    assert.equal(saved.spp.mvps, 2);
+    assert.match(aside().textContent, /Guard/);
+    assert.doesNotMatch(aside().textContent, /Block/);
+    api.assertAnswered();
+  }));
+});
+
 test("an admin's visit reads and saves through the admin's routes; the owner's next visit through the owner's", async () => {
   await withoutTimers(async () => {
     await withWindow({ phone: true }, async () => {
@@ -232,6 +272,11 @@ test("the admin rolls nothing on the site: the sheet opens at the table, «Roll 
       assert.equal(api.calls.filter(({ key }) => key.endsWith("/rolls") && key.startsWith("POST")).length, 0, "no roll asked");
       // At the table: two faces marked, one taken — one step of the queue, on the admin's route.
       assert.notEqual(way("table").getAttribute("aria-disabled"), "true");
+      fireEvent(sheet().querySelector("[data-advance-auto]"), "click");
+      const marked = sheet().querySelectorAll('[data-advance-face][aria-pressed="true"]');
+      assert.equal(marked.length, 2);
+      assert.equal(api.calls.filter(({ key }) => key.endsWith("/rolls") && key.startsWith("POST")).length, 0);
+      for (const button of marked) fireEvent(sheet().querySelector(`[data-advance-face="${button.getAttribute("data-advance-face")}"]`), "click");
       fireEvent(sheet().querySelector('[data-advance-face="3"]'), "click");
       fireEvent(sheet().querySelector('[data-advance-face="5"]'), "click");
       fireEvent(sheet().querySelector('[data-advance-pick="Fend"]'), "click");

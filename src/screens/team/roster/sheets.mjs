@@ -14,6 +14,7 @@
  * shows each by, the row of characteristics and the foot's button. So is the id of the admin's sheet of a fallen player added
  * afterwards (stage 12, admin/team-sheets.mjs).
  */
+import { withAutoRoll } from "../../../ui/auto-roll.mjs";
 import { escapeHtml } from "../../../core/dom.mjs";
 import { t } from "../../../core/i18n.mjs";
 import { INJURIES } from "../../../domain/post-match/rules.mjs";
@@ -140,10 +141,10 @@ export function chosenInjury({ code, stat }) {
  * @param {string} props.label the caption, which names the row for a screen reader too
  * @param {boolean} [props.plain] the caption as a sentence, not in capitals (a missed match's, StatsMng.html)
  */
-export function statChipsMarkup({ stat, group, label, plain = false }) {
+export function statChipsMarkup({ stat, group, label, plain = false, closed = false }) {
   const items = PLAYER_STATS.map((value) => ({ value, label: t(`stats.${value}`) }));
   return `<div class="g-roster__injurystat"><p class="g-roster__injurylabel${plain ? " g-roster__injurylabel--plain" : ""}" aria-hidden="true">${escapeHtml(label)}</p>`
-    + `${renderFilterChips({ label, items, selected: stat, data: { chipGroup: group } })}</div>`;
+    + `${withAutoRoll(renderFilterChips({ label, items, selected: stat, data: { chipGroup: group } }), "stat", label, closed)}</div>`;
 }
 
 /**
@@ -176,8 +177,9 @@ export function footButton({ label, kind, data, disabled = false, busy = false, 
  */
 export function injurySheetMarkup({ line, mode, choice, busy = false, reason = "", even }) {
   const options = INJURY_CODES.map((code) => ({ value: code, title: t(`teamRoster.injury.${code}`), sub: t(`teamRoster.injuryCaption.${code}`), radio: true }));
-  const list = renderOptionList({ label: t("teamRoster.injury.choose"), options, selected: choice.code });
-  const stat = choice.code === "lasting" ? statChipsMarkup({ stat: choice.stat, group: INJURY_STAT, label: t("teamRoster.injury.stat") }) : "";
+  const label = t("teamRoster.injury.choose");
+  const list = withAutoRoll(renderOptionList({ label, options, selected: choice.code }), "injury", label, busy || reason);
+  const stat = choice.code === "lasting" ? statChipsMarkup({ stat: choice.stat, group: INJURY_STAT, label: t("teamRoster.injury.stat"), closed: busy || reason }) : "";
   const note = `<p class="g-roster__injurynote">${escapeHtml(t("teamRoster.injury.note", { match: matchWords(mode) }))}</p>`;
   const remove = line.injury ? footButton({ label: t("teamRoster.injury.remove"), kind: "danger-quiet", data: { injuryStep: -1 }, busy, reason }) : "";
   const record = footButton({ label: t("teamRoster.injury.record"), kind: "primary", data: { injuryStep: 1 }, busy, disabled: !reason && !chosenInjury(choice), reason });

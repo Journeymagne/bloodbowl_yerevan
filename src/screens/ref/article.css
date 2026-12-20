@@ -49,15 +49,6 @@
   text-transform: none;
 }
 
-/* What the page is for, under its title (the legal notice has one). */
-.g-article__sub {
-  margin: var(--space-4) 0 0;
-  color: var(--ink-2);
-  font: 400 16px/1.5 var(--font-body);
-  letter-spacing: 0;
-  text-transform: none;
-}
-
 /* The vault's text starts where the title ends, whatever it opens with; an overview card opens with a section. */
 .g-article .g-prose > :first-child,
 .g-article .g-prose > section:first-child > :first-child {

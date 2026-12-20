@@ -9,7 +9,7 @@ import { mediaText, outsideMedia } from "./helpers/css.mjs";
 import { assertNotSentOn, hrefsIn, mountView, referenceData, useLocale, withWindow } from "./helpers/ref-screen.mjs";
 
 const view = mountView();
-const { articleBody, articleMarkup, findPage, kickerOf, notFoundMarkup, parentOf, renderLegal, renderOverviewArticle, renderReferencePage } = await import("../src/screens/ref/article.mjs");
+const { articleBody, articleMarkup, findPage, kickerOf, notFoundMarkup, parentOf, renderOverviewArticle, renderReferencePage } = await import("../src/screens/ref/article.mjs");
 const { refGroups } = await import("../src/screens/ref/catalog.mjs");
 const { activeOverviewCards } = await import("../src/screens/overview.mjs");
 const { refQuery, setRefQuery } = await import("../src/screens/ref/memory.mjs");
@@ -85,12 +85,6 @@ test("an overview card is an article of the league rules; one that is not there 
   assert.ok(view.querySelectorAll(".g-prose li").length > 3);
   renderOverviewArticle("nope");
   assert.equal(view.querySelector("h1").textContent, "Page not found.");
-});
-
-test("the legal page is an article of the reference", () => {
-  renderLegal();
-  assert.equal(view.querySelector("h1").textContent, "Legal Information");
-  assert.equal(view.querySelectorAll(".g-prose p").length, 3);
 });
 
 test("no link an article's frame draws is sent on by the router; the 2.x screens are gone", () => {
@@ -257,18 +251,6 @@ test("every overview card of both languages draws as an article with a section f
   useLocale("en");
 });
 
-test("the legal page has its subtitle under the title, three paragraphs in the prose, and the way back to the reference", () => {
-  renderLegal();
-  assert.equal(view.querySelector(".g-article__sub").textContent, "Unofficial fan-made reference for a private Blood Bowl league.");
-  assert.equal(view.querySelector(".g-ref-back").getAttribute("href"), "#/ref");
-  assert.deepEqual(view.querySelectorAll(".g-prose p").map((p) => p.textContent), [t("legal.paragraph1"), t("legal.paragraph2"), t("legal.paragraph3")]);
-  assert.equal(view.querySelector('.g-ref-toc [aria-current="page"]'), null);
-  assertCspSafe(view);
-  useLocale("ru");
-  renderLegal();
-  assert.equal(view.querySelector("h1").textContent, "Юридическая информация");
-});
-
 test("the search of the band, on an article, takes the coach to the reference with what was typed", () => {
   renderReferencePage("weather");
   globalThis.location = { hash: "#/weather" };
@@ -287,7 +269,6 @@ test("leaving an article unhooks its search, and drawing one after another hooks
   renderReferencePage("weather");
   renderReferencePage("casualties");
   renderOverviewArticle("code-of-conduct");
-  renderLegal();
   assert.equal(view.listeners.get("input").length, 1, "one listener for the band, however many articles were drawn");
   assert.equal(view.listeners.get("click")?.length ?? 0, 0, "the pager is a plain link: nothing listens for its clicks");
   type("dodge");
@@ -322,9 +303,8 @@ test("an article opened from a list, the index, a search result or the pager sta
     scrollPage(700);
     scrolls.length = 0;
     renderOverviewArticle("code-of-conduct");
-    renderLegal();
     renderReferencePage("nothing-here");
-    assert.deepEqual(scrolls, [[0, 0], [0, 0], [0, 0]], "a card of the league overview, the legal page and an address with no page are articles of their own");
+    assert.deepEqual(scrolls, [[0, 0], [0, 0]], "a card of the league overview and an address with no page are articles of their own");
     from(() => renderReferencePage("nothing-here"));
     renderReferencePage("nothing-here");
     renderReferencePage("nothing-else");
@@ -345,14 +325,12 @@ test("the markup an article draws is styled by the reference's sheets", () => {
   assertStyled(view, "src/screens/ref/ref.css", "page-head.css", "src/screens/ref/article.css", "src/screens/ref/prose.css", "search-field.css");
   renderOverviewArticle("code-of-conduct");
   assertStyled(view, "src/screens/ref/ref.css", "page-head.css", "src/screens/ref/article.css", "src/screens/ref/prose.css", "search-field.css");
-  renderLegal();
-  assertStyled(view, "src/screens/ref/ref.css", "page-head.css", "src/screens/ref/article.css", "src/screens/ref/prose.css", "search-field.css");
 });
 
 test("the router draws these screens, and the 2.x detail, legal and not-found screens are gone from src", () => {
   const router = read("src/core/router.mjs");
   assert.match(router, /overview: \(\{ slug \}\) => renderOverviewArticle\(slug\),/);
-  assert.match(router, /legal: \(\) => renderLegal\(\),/);
+  assert.doesNotMatch(router, /renderLegal/);
   assert.match(router, /page: \(\{ slug \}\) => renderReferencePage\(slug\),/);
   for (const gone of ["findPageBySlug", "renderNotFound", "renderDetail", "renderOverviewDetail", "setActiveNav", "setViewSection"]) assert.ok(!router.includes(gone), gone);
   const files = readdirSync(new URL("../src", import.meta.url), { recursive: true }).filter((file) => /\.(mjs|js|css)$/.test(file));
@@ -394,7 +372,8 @@ test("the ring is the strong line, and what sits on the card is readable on it i
   assert.equal(read("src/styles/tokens.css").match(/--ring:\s*([^;]+);/)[1], "inset 0 0 0 1px var(--line-strong)");
   assertReadable("src/screens/ref/ref.css", ".g-ref-place", "color", ["--surface", "--page"], 4.5);
   assertReadable(SHEET, ".g-article__title", "color", ["--surface", "--page"], 4.5);
-  assertReadable(SHEET, ".g-article__sub", "color", ["--surface", "--page"], 4.5);
+  renderReferencePage("casualties");
+  assert.ok(view.querySelector(".g-article__titles .g-ref-place"), "the article uses the shared subtitle whose contrast is checked above");
   assertReadable(SHEET, ".g-article__prev", "color", ["--surface", "--page"], 4.5);
   assertReadable(SHEET, ".g-article__next", "color", ["--surface", "--page"], 4.5);
 });

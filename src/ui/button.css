@@ -58,6 +58,9 @@
 
 .g-btn--block { width: 100%; }
 
+.g-auto-roll { display: grid; min-width: 0; gap: var(--space-6); }
+.g-auto-roll > .g-btn { justify-self: start; padding-inline: var(--space-10); color: var(--accent-ink); }
+
 /* The display above would otherwise win over the attribute's own. */
 .g-btn[hidden] { display: none; }
 

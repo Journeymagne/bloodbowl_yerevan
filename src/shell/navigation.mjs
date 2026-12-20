@@ -66,7 +66,6 @@ const OWNERS = {
   page: ["ref", "ref"],
   league: ["ref", "ref"],
   overview: ["ref", "ref"],
-  legal: ["ref", "ref"],
   settings: ["settings", "settings"],
   administration: ["settings", "administration"],
   adminUserProfile: ["settings", "administration"],

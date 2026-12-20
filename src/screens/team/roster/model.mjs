@@ -106,7 +106,7 @@ function statsOf(row, player) {
 }
 
 /** The ways a skill comes to a player in the league: an advancement, or a god's favour. The captain's Pro comes with the captaincy and is not gained. */
-const GAINED = ["primary", "secondary", "favoured", "getting-even"];
+const GAINED = ["primary", "secondary", "favoured", "getting-even", "admin"];
 
 /**
  * The skills in the order the player came by them (`skillsForPlayer`), each with the advancement that granted it: the place in

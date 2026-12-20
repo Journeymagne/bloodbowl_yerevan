@@ -44,6 +44,56 @@ async function setup(client, count) {
   return { token, coaches, entryIds, create, change, act };
 }
 
+test("A Swiss BYE awards two MVPs to the owner's roster once and rolls them back with the round", db, () =>
+  withApiDatabase(async ({ client }) => {
+    const { token, coaches, create, act, change } = await setup(client, 9);
+    let f = await act((await create()).body.finals, "start");
+    const bye = () => f.rounds[0].pairings.find(p => !p.awayEntryId);
+    const teamId = f.entries.find(e => e.id === bye().homeEntryId).team.id;
+    const { user_id } = (await client.query("SELECT user_id FROM saved_teams WHERE id=$1", [teamId])).rows[0];
+    const owner = coaches.find(coach => coach.id === user_id).token;
+    const path = "/api/teams/" + teamId;
+    const read = async () => (await callApi("GET", path, { token: owner })).body.team;
+    const history = async () => (await callApi("GET", path + "/players/p0/history", { token: owner })).body.history;
+    const first = bye().id;
+    const post = (revision, mvps, who = owner, id = first) =>
+      callApi("POST", path + "/finals-bye/" + id, { token: who, body: { revision, mvps } });
+    const before = await read();
+    const { revision } = before;
+    const both = ["p0", "p0"];
+    assert.deepEqual(before.finalsByes.map(b => [b.id, b.round]), [[first, 1]]);
+    assert.equal((await post(revision, both, token)).status, 404);
+    assert.equal((await post(revision, both, owner, f.rounds[0].pairings.find(p => p.awayEntryId).id)).status, 409);
+    assert.equal((await post(revision - 1, both)).body.error.code, "TEAM_SAVED_ELSEWHERE");
+    for (const ids of [[], ["p0"], [...both, "p0"], ["p0", "gone"], ["p1", null]]) {
+      assert.equal((await post(revision, ids)).status, 422);
+    }
+    assert.deepEqual(await read(), before);
+    const raced = await Promise.all([post(revision, both), post(revision, both)]);
+    assert.deepEqual(raced.map(r => r.status).sort(), [200, 409]);
+    const claimed = await read();
+    assert.equal(claimed.finalsByes, undefined);
+    assert.equal(claimed.revision, revision + 1);
+    assert.deepEqual(claimed.roster.players[0].spp, { mvps: 2 });
+    assert.equal((await history()).byeMvps, 2);
+    assert.equal((await history()).matches.length, 0);
+    assert.equal((await post(claimed.revision, both)).status, 409);
+
+    f = await act(f, "rollback", { reason: "wrong draw" });
+    const restored = await read();
+    assert.deepEqual(restored.roster, before.roster);
+    assert.equal(restored.finalsByes, undefined);
+    assert.equal((await history()).byeMvps, undefined);
+    assert.equal((await post(restored.revision, both)).status, 409);
+    f = await act(f, "start");
+    await client.query("UPDATE saved_teams SET revision=revision+1 WHERE id=$1", [teamId]);
+    const split = await post((await read()).revision, ["p0", "p1"], owner, bye().id);
+    assert.equal(split.status, 200);
+    assert.deepEqual(split.body.team.roster.players.slice(0, 2).map(p => p.spp.mvps), [1, 1]);
+    assert.equal((await change(f, "rollback", { reason: "changed roster" })).body.error.code, "FINALS_TEAM_CHANGED");
+  }),
+);
+
 test("Rolling back an entire round preserves its evidence, reverses standings, returns a clean draft and records the actor", db, () =>
   withApiDatabase(async ({client}) => {
     const {token, coaches, create, act, change} = await setup(client, 9);
@@ -322,7 +372,13 @@ test("Only the eight present teams play. Season results seed them, never break a
       }
     }
     assert.deepEqual([f.ranking[0].points, f.ranking[0].touchdowns, f.ranking[0].casualties], [12, 6, 0]);
-    assert.equal(f.bronzeTies.length, 2);
+    // Every home team won 2–0. Depending on the draw, two or three non-finalists won twice.
+    const games = f.rounds.flatMap(round => round.pairings);
+    const final = games.find(game => game.slot === "F");
+    const tied = attendance.filter(id => id !== final.homeEntryId && id !== final.awayEntryId
+      && games.filter(game => game.homeEntryId === id).length === 2);
+    assert.ok(tied.length >= 2);
+    assert.deepEqual([...f.bronzeTies].sort(), tied.sort());
     assert.equal((await change(f, "finish")).status, 409);
     assert.equal((await change(f, "finish", { bronzeEntryId: f.ranking[0].entryId })).status, 409);
     const bronze = f.bronzeTies[1];

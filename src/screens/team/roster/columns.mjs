@@ -10,13 +10,13 @@ import { MAIN_COUNTERS } from "./model.mjs";
 /** No match is on: no count says what a match added (the dead's, another coach's team's). */
 export const NO_MATCH = Object.freeze({ kind: "plain" });
 
-export function rosterColumns() {
+export function rosterColumns(phone = false) {
   return [
     { key: "player", label: t("teamRoster.column.player") },
     ...PLAYER_STATS.map((stat) => ({ key: stat, label: t(`stats.${stat}`), group: "stats" })),
     ...MAIN_COUNTERS.map((counter) => ({ key: counter, label: t(`teamRoster.counter.${counter}`), name: t(`teamRoster.counterName.${counter}`), group: "career", desk: true })),
     { key: "earned", label: t("teamRoster.column.earned"), group: "spp", desk: true },
-    { key: "available", label: t("teamRoster.column.available"), name: t("teamRoster.available"), group: "spp", desk: true },
+    { key: "available", label: t(phone ? "teamRoster.column.mobileAvailable" : "teamRoster.column.available"), name: t("teamRoster.available"), group: "spp" },
   ];
 }
 

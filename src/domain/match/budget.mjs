@@ -13,6 +13,7 @@ export function basketTotals(side, data) {
 }
 
 export function purchaseOrder(preparation) {
+  if (preparation.away.proxy) return null;
   const home = calculateMatchCtv(preparation.home).total, away = calculateMatchCtv(preparation.away).total;
   return home === away ? null : home > away ? "home" : "away";
 }
@@ -21,8 +22,8 @@ export function matchBudget(preparation, sideName, data) {
   const side = preparation[sideName], opponent = preparation[otherSide(sideName)];
   if (!isMoneyAmount(side.roster.treasury)) throw matchError("MATCH_BUDGET", { missing: 0 });
   const first = purchaseOrder(preparation), isFirst = first === sideName;
-  const bonus = tierAllowance(side.reference, opponent.reference);
-  const difference = Math.max(0, calculateMatchCtv(opponent).total - calculateMatchCtv(side).total);
+  const bonus = opponent.proxy ? 0 : tierAllowance(side.reference, opponent.reference);
+  const difference = opponent.proxy ? 0 : Math.max(0, calculateMatchCtv(opponent).total - calculateMatchCtv(side).total);
   const otherSpent = first && !isFirst ? matchBudget(preparation, first, data).treasuryUsed : 0;
   const pettyCash = difference + otherSpent;
   const treasuryLimit = first ? Math.min(Number(side.roster.treasury), isFirst ? Number(side.roster.treasury) : MATCH_RULES.lowerTreasuryMaximum) : 0;

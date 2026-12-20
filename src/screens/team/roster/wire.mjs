@@ -18,6 +18,7 @@
  * What each one does is the screen's (index.mjs, injury.mjs, marks.mjs, market.mjs, player.mjs, advance.mjs, search.mjs,
  * admin-block.mjs); this file only says who was pressed.
  */
+import { wireAutoRolls } from "../../../ui/auto-roll.mjs";
 import { delegate } from "../../../core/dom.mjs";
 import { wireActionSteppers } from "../../../ui/action-stepper.mjs";
 import { wireRadioGroups } from "../../../ui/choice.mjs";
@@ -122,13 +123,21 @@ function wirePlayer(root, { onEdit, onEditField, onEditKeep, onEditSave, onUnadv
  * why, as `[data-roster-closed]` does), an injury's point, a favoured skill, a skill to take off, and «Save»; its «‹»
  * is the sheet's back (`onSheetBack`). Its counters' − and + are heard with the admin's staff counters (`wireCounters`).
  */
-function wireFix(root, { onFixOpen, onFixLasting, onFixFavoured, onFixDrop, onFixSave }) {
+function wireFix(root, { onFixOpen, onFixLasting, onFixFavoured, onFixDrop, onFixSave, onAdminPlayer }) {
   const pressed = (attribute, handler) => delegate(root, "click", `[${attribute}]`, (event, button) => handler(button.getAttribute(attribute)));
   return [
     onPlayerButton(root, "data-player-fix", onFixOpen),
     pressed("data-fix-lasting", onFixLasting),
     pressed("data-fix-favoured", onFixFavoured),
     pressed("data-fix-drop", onFixDrop),
+    pressed("data-admin-skill", skill => onAdminPlayer("toggle", skill)),
+    delegate(root, "input", "#admin-player-price", (_, field) => onAdminPlayer("price", field.value)),
+    delegate(root, "click", "[data-admin-price-auto]", () => onAdminPlayer("price", "")),
+    delegate(root, "change", "#admin-player-add", (_, field) => {
+      const skill = field.value;
+      field.value = "";
+      if (skill) onAdminPlayer("toggle", skill);
+    }),
     delegate(root, "click", "[data-fix-save]", () => onFixSave()),
   ];
 }
@@ -184,7 +193,7 @@ function wireSearch(root, { onRosterQuery, onRosterQueryClear, onRefSearch }) {
 }
 
 /** The advancement sheet's buttons, heard by one listener (`wireAdvance`). */
-const ADVANCE_BUTTONS = ["next", "take", "roll", "instead", "statback", "bind", "rule", "keep", "done"].map((name) => `[data-advance-${name}]`).join(", ");
+const ADVANCE_BUTTONS = ["next", "take", "roll", "auto", "instead", "statback", "bind", "rule", "keep", "done"].map((name) => `[data-advance-${name}]`).join(", ");
 
 /**
  * A player's advancement (stage 07d): «Advancement» or «Advance» (not when closed — a press on a closed one says why, as
@@ -226,6 +235,7 @@ function pressAdvance(button, handlers) {
   if (button.hasAttribute("data-advance-next")) onAdvanceNext();
   else if (button.hasAttribute("data-advance-take")) onAdvanceTake();
   else if (button.hasAttribute("data-advance-roll")) onAdvanceRoll();
+  else if (button.hasAttribute("data-advance-auto")) handlers.onAdvanceAuto();
   else if (button.hasAttribute("data-advance-instead")) onAdvanceInstead();
   else if (button.hasAttribute("data-advance-statback")) onAdvanceStatBack();
   else if (button.hasAttribute("data-advance-bind")) onAdvanceBind();
@@ -328,6 +338,7 @@ export function wireReasons(root, { onInjuryChoice, onMarkChoice, onAdvanceType 
 export function wireRoster(root, handlers) {
   const { onSort, onToggle, onSkill, onSheetClose, onSheetBack, onRetry, onStep, onRefused, onReload, onReread, onOutside, onEditCaptain } = handlers;
   const offs = [
+    wireAutoRolls(root),
     wireRosterTable(root, { onSort, onToggle }),
     wireSkillChips(root, (name, chip) => {
       const key = lineKeyOf(chip);

@@ -167,7 +167,7 @@ function matchWords(fixture) {
 /** One side as the frame reads it: its names and where it stands. */
 function sideOf(post, name) {
   const side = post[name];
-  return { side: name, name: side.team.name, teamId: side.team.id, userId: side.user?.id ?? "", stage: side.stage, confirmed: Boolean(side.confirmed) };
+  return { side: name, name: side.team.name, ...(side.proxy ? { proxy: true } : {}), teamId: side.team.id, userId: side.user?.id ?? "", stage: side.stage, confirmed: Boolean(side.confirmed) };
 }
 
 /**
@@ -191,7 +191,8 @@ function backOf({ gameId, isAdmin, userId, own, other }) {
  * @param {{data?: object, userId?: string, error?: string}} [ui] the reference, who is signed in, a write's refusal
  */
 export function postModel(payload, sideName, step, ui = {}) {
-  const post = payload.postMatch;
+  const saved = payload.postMatch;
+  const post = saved.away.proxy ? { ...saved, away: { ...saved.away, team: { name: t("finals.proxy") } } } : saved;
   const data = ui.data ?? { skillGroups: [] };
   const gameId = payload.fixture.id;
   // Only this list has the extra step. The stored stage still means 1 = income, 2 = players, etc.
@@ -217,7 +218,7 @@ export function postModel(payload, sideName, step, ui = {}) {
     back: backOf({ gameId, isAdmin, userId: ui.userId, own, other }),
     readonly: completed || own.confirmed || passed, readonlyWhy: "", error: refusal,
     footer: defaultFooter({ index: shown, current, gameId, keys }), ownCoach: !isAdmin || own.userId === ui.userId,
-    opponent: completed ? { state: "", done: true, text: "" } : opponentOf(post, sideName, key),
+    opponent: completed || post.away.proxy ? { state: "", done: true, text: "" } : opponentOf(post, sideName, key),
     post, own, other, preview, completed, confirmed: own.confirmed, agreed: resultAgreed(post), passed,
     rosterChanged: Boolean(payload.rosterChanged?.[sideName]), kind: payload.fixture.kind, matchLabel: words.phone, data,
   };

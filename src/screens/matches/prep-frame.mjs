@@ -57,7 +57,7 @@ function stepsMarkup(model) {
 
 /** An administrator's choice of the side the page is for (decision 22): both teams, the one shown checked. */
 function sideSwitch(model) {
-  if (!model.isAdmin) return "";
+  if (!model.isAdmin || model.other?.proxy) return "";
   return `<div class="g-prep__side">${renderSegmentedControl({ label: t("prep.side"), selected: model.sideName, data: { segGroup: "prep-side" },
     items: [{ value: "home", label: model.sides.home }, { value: "away", label: model.sides.away }] })}</div>`;
 }
@@ -117,6 +117,7 @@ const cardRow = (label, value, tone = "") => `<div class="g-prep__row"><span cla
  */
 function opponentCard(model) {
   const { other, opponent } = model;
+  if (other.proxy) return "";
   const rows = opponent.rows
     ? opponent.rows.map(([label, value, tone]) => cardRow(label, value, tone)).join("")
     : cardRow(t("matches.ctv"), formatMoney(other.ctv))

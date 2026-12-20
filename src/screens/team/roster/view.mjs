@@ -59,6 +59,8 @@ import { injurySheetMarkup, skillSheetMarkup } from "./sheets.mjs";
 import { stripMarkup } from "./strip.mjs";
 import { rosterHref } from "./source.mjs";
 import { identityMarkup } from "./admin-identity.mjs";
+import { liveMarkup } from "./live.mjs";
+import { byeMarkup } from "./bye.mjs";
 import { graduationNotice } from "./graduation.mjs";
 import { adminBlockMarkup, adminSheetMarkup } from "./admin-block.mjs";
 import { crumbsMarkup } from "../../admin/frame.mjs";
@@ -270,7 +272,7 @@ function unsureMarkup({ mode, unsure }) {
 function noticesMarkup(screen) {
   const kind = screen.mode.kind;
   const notices = `${kind === "prep" ? prepMarkup(screen) : kind === "match" ? matchMarkup(screen) : ""}${unsureMarkup(screen)}${saveNoticeMarkup(screen)}`;
-  const banners = graduationNotice(screen) + notices;
+  const banners = graduationNotice(screen) + notices + liveMarkup(screen) + byeMarkup(screen);
   return banners ? `<div class="g-roster__notices">${banners}</div>` : "";
 }
 
@@ -357,7 +359,7 @@ function layoutMarkup(screen) {
   const first = active.length ? active : skipping.length ? skipping : fallen;
   // A desk shows the labels once, over the first table drawn: the others keep theirs for a screen reader (DeskRosterInjured.html).
   const table = (label, rows, headTailHtml = "") => renderRosterTable({
-    label, columns: rosterColumns(), groups: rosterGroups(), rows: rows.map((line) => rowOf(line, screen, choice)), sort: screen.memory.sort, headTailHtml,
+    label, columns: rosterColumns(screen.phone), groups: rosterGroups(), rows: rows.map((line) => rowOf(line, screen, choice)), sort: screen.memory.sort, headTailHtml,
     foot: rows === last, quietHead: !screen.phone && rows !== first,
   });
   const none = query ? t("teamRoster.search.none", { query }) : lines.length ? t("teamRoster.skips.noneActive") : t("teamRoster.empty");

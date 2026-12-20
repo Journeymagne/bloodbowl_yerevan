@@ -364,7 +364,8 @@ test("the columns' widths are on the <col>s, because a fixed table takes them fr
   assert.equal(valuesOf(SHEET, ".g-rtable", "table-layout").at(-1), "fixed");
   const { narrow, wide } = parts(SHEET);
   const declared = (css, selector) => [...css.matchAll(new RegExp(`${selector.replace(/\./g, "\\.")}\\s*\\{[^}]*?(?:^|[;\\s])width:\\s*([^;]+);`, "g"))].map((match) => match[1].trim());
-  assert.deepEqual(declared(narrow, ".g-rtable__col--stats"), ["36px"], "a phone: the characteristics' 36px, the player's column takes the rest");
+  assert.deepEqual(declared(narrow, ".g-rtable__col--stats"), ["36px", "clamp(25px, 7.7vw, 36px)"], "the five characteristics make room for available SPP");
+  assert.match(narrow, /\.g-rtable__col--spp:not\(\.g-rtable__col--desk\)\s*\{\s*width: 49px/);
   assert.deepEqual(declared(narrow, ".g-rtable__col--who"), [], "a phone gives the player's column no width of its own");
   // DeskRoster.html: the player takes what the numbers leave (minmax(180px, 1fr)): 32px a characteristic, 36px a count of the
   // career, 44px «Total» and 52px «Avail», a 20px gap before each group after the first (the owner, 2026-11-11: the

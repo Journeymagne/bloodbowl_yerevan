@@ -12,6 +12,43 @@ import {
   status, stepButtons, team, teamPlayerUrl, toasts, toggle, view, withSpp,
 } from "./helpers/roster-screen.mjs";
 
+test("a pending finals BYE offers two MVP slots and refreshes the roster after one claim", () => withoutTimers(async () => {
+  const answer = team({ finalsByes: [{ id: "b1", name: "Finals", round: 2 }] });
+  coach({ teamAnswer: answer });
+  await renderTeamRoster("t1");
+  await settle();
+  const assign = view.querySelector("[data-claim-bye]");
+  assert.ok(assign && !assign.hasAttribute("disabled"));
+  for (const field of view.querySelectorAll("[data-bye-slot]")) field.value = "p1";
+  const after = withSpp("p1", { mvps: 2 }, { revision: answer.revision + 1 });
+  api.reply("POST /api/teams/t1/finals-bye/b1", 200, { team: after });
+  api.reply("GET /api/teams/t1", 200, { team: after });
+  api.reply("GET /api/teams/t1/events", 200, { events: [], revision: after.revision });
+  fireEvent(assign, "click");
+  await settle();
+  assert.equal(callKeys().filter(key => key === "POST /api/teams/t1/finals-bye/b1").length, 1);
+  assert.deepEqual(api.calls.find(call => call.key.endsWith("/finals-bye/b1")).body, { mvps: ["p1", "p1"], revision: answer.revision });
+  assert.ok(!view.querySelector("[data-claim-bye]"));
+  assert.equal(bodyOf("p1#0").querySelector(".g-rtable__c--last").textContent, "10");
+  api.assertAnswered();
+}));
+
+test("phone shows spendable SPP next to AR, even before opening the row", async () => {
+  await withWindow({ phone: true }, async () => {
+    const answer = team({ roster: { players: [{ ...PLAYERS[0], spp: { mvps: 2 }, advancements: [{ type: "primary" }] }] } });
+    coach({ teamAnswer: answer });
+    await renderTeamRoster("t1");
+    await settle();
+    const head = view.querySelector('thead [data-sort-key="available"]');
+    assert.equal(head.textContent, "A. SPP");
+    assert.equal(head.getAttribute("aria-label"), "SPP available");
+    const row = bodyOf("p1#0").querySelectorAll(".g-rtable__row td").filter(cell => !cell.classList.contains("g-rtable__c--desk"));
+    assert.equal(row.length, 6);
+    assert.equal(row.at(-1).textContent, "4");
+    assert.ok(!openRow());
+  });
+});
+
 // The roster screen (stage 07a and on): its rows, the desk's panel and the phone's open row, the sort, the skills' rules,
 // the counters and the saves they make, another device's save, the network, a refusal, the focus after a redraw, and a
 // roster that cannot be drawn. The page it stands on is test/helpers/roster-screen.mjs; a preparation and a match are in
@@ -655,7 +692,7 @@ test("a match that began while the network was gone: back online, the edits that
       await settle();
       assert.equal(patches().length, 0, "no step leaves during a match");
       assert.equal(callKeys()[0], "GET /api/games", "the games first");
-      assert.deepEqual(callKeys().slice(1).sort(), ["GET /api/games", "GET /api/teams/t1", "GET /api/teams/t1/events"], "then the server's roster, the games with it");
+      assert.deepEqual(callKeys().slice(1).sort(), ["GET /api/games", "GET /api/games/g2/preparation", "GET /api/teams/t1", "GET /api/teams/t1/events"], "then the kickoff sheet and the server's roster, the games with it");
       assert.equal(toasts().at(-1), "A match has begun, so the edits that were waiting were not saved (1). Make them again as an edit outside the match.");
       assert.equal(save.saveState("t1").waiting, 0);
       assert.equal(leaving(), false, "nothing waits: nothing to ask about");
@@ -702,12 +739,12 @@ test("a step in the air when a match is learned of is let be; what still waits o
       api.reply("GET /api/games", 200, { games: [LIVE_GAME], currentGames: [] });
       await invalidateGames();
       await settle();
-      assert.deepEqual(callKeys(), ["GET /api/games"], "nothing is read nor taken while the step is in the air");
+      assert.deepEqual(callKeys(), ["GET /api/games", "GET /api/games/g2/preparation"], "the kickoff sheet can be read but the saved roster waits for the step");
       held.release({ error: new TypeError("Failed to fetch") });
       await settle();
       assert.match(toasts().at(-1), /^A match has begun/);
       assert.deepEqual([save.saveState("t1").waiting, patches().length], [0, 0]);
-      assert.deepEqual(callKeys().sort(), ["GET /api/games", "GET /api/games", "GET /api/teams/t1", "GET /api/teams/t1/events"]);
+      assert.deepEqual(callKeys().sort(), ["GET /api/games", "GET /api/games", "GET /api/games/g2/preparation", "GET /api/teams/t1", "GET /api/teams/t1/events"]);
     });
   });
 });
@@ -730,7 +767,7 @@ test("another device's save that was a match's start: the 409 reads the games, t
       api.calls.length = 0;
       fireEvent(plus("touchdowns"), "click");
       await settle();
-      assert.deepEqual(callKeys(), [PATCH, "GET /api/games", "GET /api/teams/t1", "GET /api/teams/t1/events", "GET /api/games"],
+      assert.deepEqual(callKeys(), [PATCH, "GET /api/games", "GET /api/games/g2/preparation", "GET /api/teams/t1", "GET /api/teams/t1/events", "GET /api/games"],
         "the conflict reads the games; they name a match, so the roster is read, and the games after it");
       assert.ok(!view.querySelector("[data-roster-reload]"), "nothing is left for the coach to press");
       assert.equal(view.querySelector(".g-callout--danger"), null);

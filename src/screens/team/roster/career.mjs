@@ -91,7 +91,7 @@ export async function readCareer(teamId, playerId) {
     const { history } = (await apiRequest(`/api/teams/${encodeURIComponent(teamId)}/players/${encodeURIComponent(playerId)}/history`)) ?? {};
     if (!Array.isArray(history?.matches)) return { error: t("request.noAnswer") };
     const outside = history.outside && typeof history.outside === "object" ? history.outside : {};
-    return { history: { matches: history.matches, outside } };
+    return { history: { matches: history.matches, outside, ...(history.byeMvps ? { byeMvps: history.byeMvps } : {}) } };
   } catch (error) {
     return { error: refusalText(error) };
   }
@@ -185,6 +185,12 @@ export function careerRows(history, race, { earned = null, fallen = false } = {}
   const matches = (Array.isArray(history?.matches) ? history.matches : []).filter((match) => match && typeof match === "object");
   const [first, last] = [matches.findIndex(knownIn), fallen ? matches.findLastIndex(knownIn) : matches.length - 1];
   const rows = first < 0 ? [] : matches.slice(first, last + 1).reverse().map((match) => matchRow(match, weights));
+  if (history?.byeMvps) {
+    const awards = { mvps: history.byeMvps };
+    const points = sppOf(awards, weights);
+    rows.push({ key: "bye", title: t("teamPlayer.career.bye"), result: "", outcome: "",
+      events: countWords(awards).join(" · "), spp: signed(points), points, quiet: false, pending: false });
+  }
   const edits = countWords(history?.outside);
   if (edits.length) {
     const points = sppOf(history.outside, weights);

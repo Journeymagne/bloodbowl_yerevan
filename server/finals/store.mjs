@@ -68,7 +68,7 @@ export function actions(f, { rounds, matches }) {
     f.status === "running" &&
     !draft &&
     matches.every((p) =>
-      p.away_entry_id
+      p.away_entry_id || p.finals_proxy
         ? storedGameResultComplete(p) && ["not_started", "completed"].includes(p.post_match_status)
         : p.home_points != null,
     );
@@ -88,7 +88,7 @@ function pairing(p) {
     ...publicSeasonPairing({ ...p, round_id: p.finals_round_id }),
     slot: p.finals_slot,
     shootout: p.shootout,
-    ...(p.away_entry_id ? {} : { resultStatus: p.home_points == null ? "pending" : "confirmed" }),
+    ...(p.away_entry_id || p.finals_proxy ? {} : { resultStatus: p.home_points == null ? "pending" : "confirmed" }),
   };
 }
 

@@ -212,6 +212,8 @@ export function publicSeasonPairing(row) {
     tableNumber: Number(row.table_number ?? 0),
     homeEntryId: row.home_entry_id ?? null,
     awayEntryId: row.away_entry_id ?? null,
+    ...(row.finals_proxy ? { proxy: true } : {}),
+    ...(row.finals_bye_mvps != null ? { byeAwarded: true } : {}),
     homeTouchdowns: row.home_touchdowns ?? null,
     awayTouchdowns: row.away_touchdowns ?? null,
     homeCasualties: row.home_casualties ?? null,
@@ -262,7 +264,7 @@ export function publicGame(row, viewerId) {
     ...(row.match_kind === "finals" ? { finalsId: row.finals_id, slot: row.finals_slot, shootout: row.shootout } : {}),
     season: row.match_kind === "friendly" ? null : { id: row.season_id, name: row.season_name, status: row.season_status, currentRound: Number(row.season_current_round ?? 0) },
     home: row.home_user_id ? { user: { id: row.home_user_id, login: row.home_user_login }, team: { id: row.home_team_id, name: row.home_team_name, baseTeamSlug: row.home_team_slug, logoUrl: row.home_team_id && row.home_team_has_logo ? `/api/team-logos/${row.home_team_id}` : null } } : null,
-    away: row.away_user_id ? { user: { id: row.away_user_id, login: row.away_user_login }, team: { id: row.away_team_id, name: row.away_team_name, baseTeamSlug: row.away_team_slug, logoUrl: row.away_team_id && row.away_team_has_logo ? `/api/team-logos/${row.away_team_id}` : null } } : null,
+    away: row.finals_proxy ? { team: { name: "Proxy" } } : row.away_user_id ? { user: { id: row.away_user_id, login: row.away_user_login }, team: { id: row.away_team_id, name: row.away_team_name, baseTeamSlug: row.away_team_slug, logoUrl: row.away_team_id && row.away_team_has_logo ? `/api/team-logos/${row.away_team_id}` : null } } : null,
     viewerIsHome: row.home_user_id === viewerId,
     viewerIsProposer: row.proposed_by_user_id === viewerId,
   };

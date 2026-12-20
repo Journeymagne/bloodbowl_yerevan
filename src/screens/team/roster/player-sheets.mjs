@@ -92,10 +92,10 @@ function sppMarkup(line, screen) {
  * reach, saying why as its title and, pressed, in a message (`data-roster-closed`, K7).
  * @param {import("./model.mjs").PlayerLine} line @param {string} reason
  */
-function fixLineMarkup(line, reason) {
+function fixLineMarkup(line, reason, admin) {
   const closed = reason ? ` aria-disabled="true" title="${escapeHtml(reason)}"` : "";
   return `<button type="button" class="g-link-btn" aria-haspopup="dialog"${closed}${dataAttributes({ playerFix: line.key, rosterClosed: Boolean(reason) })}>`
-    + `${escapeHtml(t("teamPlayer.fix.open"))}</button>`;
+    + `${escapeHtml(t(admin ? "teamPlayer.admin.open" : "teamPlayer.fix.open"))}</button>`;
 }
 
 /**
@@ -127,7 +127,7 @@ export function editSheetMarkup({ line, lines, screen, sheet }) {
   });
   const prep = screen.mode.kind === "prep" ? `<p class="g-player-sheet__prep">${escapeHtml(prepResetWords())}</p>` : "";
   const alert = refusal ? `<p class="g-player-sheet__refusal" role="alert">${escapeHtml(refusal)}</p>` : "";
-  const fix = fixLineMarkup(line, reason || (changed ? t("teamPlayer.fix.saveFirst") : ""));
+  const fix = fixLineMarkup(line, reason || (changed ? t("teamPlayer.fix.saveFirst") : ""), screen.admin);
   return renderSheet({
     id: EDIT_SHEET,
     className: PLAYER_FRAME,

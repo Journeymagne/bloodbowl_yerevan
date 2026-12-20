@@ -1,4 +1,4 @@
-import { SIDES, matchError } from "./rules.mjs";
+import { rosterSides, matchError } from "./rules.mjs";
 import { calculateMatchCtv } from "./roster.mjs";
 import { matchBudget, validateBasket } from "./budget.mjs";
 import { validateEffects, rookieProfiles, applyTemporaryEffects } from "./effects.mjs";
@@ -20,8 +20,9 @@ export function starProfiles(item) {
 }
 
 export function createMatchSnapshots(preparation, data) {
-  if (preparation.status !== "ready" || !SIDES.every(side => preparation[side].confirmed)) throw matchError("MATCH_WAIT");
-  return Object.fromEntries(SIDES.map(name => {
+  const sides = rosterSides(preparation);
+  if (preparation.status !== "ready" || !sides.every(side => preparation[side].confirmed)) throw matchError("MATCH_WAIT");
+  return Object.fromEntries(sides.map(name => {
     const side = preparation[name], catalog = matchCatalog(side, data);
     validateBasket(preparation, name, data); validateEffects(preparation, name, data);
     const purchases = catalog.filter(item => side.basket[item.id]).map(item => ({ ...item, quantity: side.basket[item.id] }));

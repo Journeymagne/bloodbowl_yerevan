@@ -192,7 +192,6 @@ const PLAIN_ROUTES = new Map([
   ["teams/new", "teamNew"],
   ["ref", "ref"],
   ["administration", "administration"],
-  ["legal", "legal"],
 ]);
 
 /**

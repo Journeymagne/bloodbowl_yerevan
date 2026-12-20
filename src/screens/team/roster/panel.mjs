@@ -253,7 +253,9 @@ export function skillSourceOf(line, skill, { short = false } = {}) {
  */
 export function skillChipsMarkup(line, { card = false, sourceOf = sourceWords } = {}) {
   const skills = line.skills.map((skill) => ({ name: skill.name, gained: skill.gained, captain: skill.source === "captain", source: card ? sourceOf(skill) : "" }));
-  return renderSkillChips({ skills, card });
+  const effect = line.temporaryEffect
+    ? `<span class="g-live__effect">${escapeHtml(t("live.only"))} · ${escapeHtml(line.temporaryEffect)}</span>` : "";
+  return renderSkillChips({ skills, card }) + effect;
 }
 
 /**

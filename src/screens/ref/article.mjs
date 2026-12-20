@@ -1,6 +1,6 @@
 /**
  * The reference's articles, in reading mode: a page of the vault at its own address (`#/<slug>`), a
- * card of the league overview (`#/overview/<slug>`) and the legal page (`#/legal`), each under the
+ * card of the league overview (`#/overview/<slug>`), each under the
  * reference's head and beside its table of contents, with the way up at the top for a phone.
  *
  * An article says where it lives (its kicker: the group and the section), what it is, and, when the
@@ -78,14 +78,13 @@ export function articleBody(page, context = {}) {
 
 /**
  * The reference page that holds an article: the head, the table of contents with `currentKey` lit,
- * and the article itself. `kicker` and `sub` are left out when empty. `screen` is what makes it this
+ * and the article itself. `kicker` is left out when empty. `screen` is what makes it this
  * article and no other (`drawScreen`): the page's slug, so that the same article drawn again stays put.
  */
-function articleFrame({ screen, groups, currentKey = null, back, kicker = "", title, sub = "", bodyHtml = "", pagerHtml = "", panelHtml = "" }) {
+function articleFrame({ screen, groups, currentKey = null, back, kicker = "", title, bodyHtml = "", pagerHtml = "", panelHtml = "" }) {
   const head = `<div class="g-article__head">${backLinkMarkup(back)}<div class="g-article__titles">`
     + `<h1 class="g-article__title">${escapeHtml(title)}</h1>`
-    + `${kicker ? `<p class="g-ref-place">${escapeHtml(kicker)}</p>` : ""}`
-    + `${sub ? `<p class="g-article__sub">${escapeHtml(sub)}</p>` : ""}</div></div>`;
+    + `${kicker ? `<p class="g-ref-place">${escapeHtml(kicker)}</p>` : ""}</div></div>`;
   return refPageMarkup({
     layout: "article",
     screen: `article:${screen}`,
@@ -233,19 +232,5 @@ export function renderOverviewArticle(slug) {
     kicker: memberKicker("rules"),
     title: card.title,
     bodyHtml: proseMarkup((card.sections ?? []).map(overviewSection).join("")),
-  }));
-}
-
-/** The legal notice, an article of the reference. */
-export function renderLegal() {
-  const paragraphs = [t("legal.paragraph1"), t("legal.paragraph2"), t("legal.paragraph3")];
-  show(articleFrame({
-    screen: "legal",
-    groups: currentGroups(),
-    back: referenceBack(),
-    kicker: placeKicker(),
-    title: t("legal.title"),
-    sub: t("legal.subtitle"),
-    bodyHtml: proseMarkup(paragraphs.map((text) => `<p>${escapeHtml(text)}</p>`).join("")),
   }));
 }

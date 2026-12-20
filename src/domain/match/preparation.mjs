@@ -1,4 +1,4 @@
-import { MATCH_RULES, SIDES, CONFIRM_ACTION, matchError, dieValue } from "./rules.mjs";
+import { MATCH_RULES, rosterSides, CONFIRM_ACTION, matchError, dieValue } from "./rules.mjs";
 import { createMatchSide, addJourneyman, calculateMatchCtv, validateMatchPositions } from "./roster.mjs";
 import { matchBudget, validateBasket } from "./budget.mjs";
 import { validateEffects } from "./effects.mjs";
@@ -6,11 +6,13 @@ import { validateEffects } from "./effects.mjs";
 export function createPreparation(sources, data) {
   return { revision: 1, rules: MATCH_RULES, status: "preparing", startedAt: null,
     weather: { season: "Autumn", home: null, away: null },
-    home: createMatchSide(sources.home, data), away: createMatchSide(sources.away, data), history: [] };
+    home: createMatchSide(sources.home, data), away: sources.away.proxy
+      ? { ...sources.away, basket: {}, effects: {}, players: [], journeymen: [] }
+      : createMatchSide(sources.away, data), history: [] };
 }
 
 export function preparationStep(preparation, sideName = null) {
-  const sides = sideName ? [sideName] : SIDES;
+  const sides = sideName ? [sideName] : rosterSides(preparation);
   if (!sides.every(side => preparation[side].fansRoll)) return 0;
   if (!preparation.weather.home || !preparation.weather.away) return 1;
   if (!sides.every(side => preparation[side].rosterLocked)) return 2;
@@ -24,14 +26,14 @@ export function upgradePreparation(current) {
   const next = structuredClone(current);
   next.rules = MATCH_RULES; next.revision++; next.status = "preparing";
   delete next.kickoff;
-  for (const side of SIDES) next[side].confirmed = false;
+  for (const side of rosterSides(next)) next[side].confirmed = false;
   return next;
 }
 
 function rosterAction(preparation, sideName, action) {
   const side = preparation[sideName];
   if (action.type === "reopen") {
-    for (const name of SIDES) { preparation[name].basketLocked = false; preparation[name].basket = {}; preparation[name].effects = {}; }
+    for (const name of rosterSides(preparation)) { preparation[name].basketLocked = false; preparation[name].basket = {}; preparation[name].effects = {}; }
     side.rosterLocked = false;
     return;
   }
@@ -69,7 +71,7 @@ function basketAction(preparation, sideName, action, data) {
 // A later lineup or purchase can change compensation. Keep the choices, but ask
 // the affected coach to check purchases again if their cost or validity changed.
 function refreshBaskets(current, next, data) {
-  for (const name of SIDES) {
+  for (const name of rosterSides(next)) {
     if (!current[name].basketLocked || !next[name].basketLocked) continue;
     let changed;
     try {
@@ -81,7 +83,8 @@ function refreshBaskets(current, next, data) {
 
 export function applyPreparationAction(current, sideName, action, data, actor = "") {
   const preparation = structuredClone(current);
-  if (!SIDES.includes(sideName)) throw matchError("FIXTURE_NOT_YOURS");
+  const sides = rosterSides(preparation);
+  if (!sides.includes(sideName)) throw matchError("FIXTURE_NOT_YOURS");
   const step = preparationStep(preparation, sideName);
   if (preparation.status === "in_progress") throw matchError("MATCH_STARTED");
   const type = action.type;
@@ -92,7 +95,7 @@ export function applyPreparationAction(current, sideName, action, data, actor = 
   else if (type === "weather") {
     if (step < 1 || !["Spring", "Summer", "Autumn"].includes(action.season)) throw matchError("MATCH_WAIT");
     const weather = { season: action.season, home: dieValue(action.home, 6), away: dieValue(action.away, 6) };
-    if (Object.keys(weather).some(key => weather[key] !== preparation.weather[key])) SIDES.forEach(name => { preparation[name].confirmed = false; });
+    if (Object.keys(weather).some(key => weather[key] !== preparation.weather[key])) sides.forEach(name => { preparation[name].confirmed = false; });
     preparation.weather = weather;
   } else if (["reopen", "add-journeyman", "remove-journeyman", "lock-roster"].includes(type)) {
     if (step < 2 && type !== "reopen") throw matchError("MATCH_WAIT");
@@ -105,8 +108,8 @@ export function applyPreparationAction(current, sideName, action, data, actor = 
   }
   refreshBaskets(current, preparation, data);
   // Reopening the roster also reopened both baskets.
-  for (const name of SIDES) if (preparationStep(preparation, name) < 4) preparation[name].confirmed = false;
-  preparation.status = SIDES.every(side => preparation[side].confirmed) ? "ready" : "preparing";
+  for (const name of sides) if (preparationStep(preparation, name) < 4) preparation[name].confirmed = false;
+  preparation.status = sides.every(side => preparation[side].confirmed) ? "ready" : "preparing";
   preparation.revision++;
   preparation.history = [...preparation.history, { type, side: sideName, actor }].slice(-100);
   return preparation;

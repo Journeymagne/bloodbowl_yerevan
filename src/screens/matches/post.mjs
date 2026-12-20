@@ -73,7 +73,7 @@ import { wirePost } from "./post-wire.mjs";
 import { armFooter, focusGone, startPoll, takeFooter } from "./visit-common.mjs";
 
 /** The drafts a step keeps on the page, by the step that sends them. */
-const DRAFTS = Object.freeze({ result: resultDraft, fans: fansDraft, finance: financeDraft, next: nextDraft });
+const DRAFTS = Object.freeze({ result: resultDraft, shootout: () => null, fans: fansDraft, finance: financeDraft, next: nextDraft });
 
 /** Whose frame it is (`data-screen`): the post-match keeps only its own while a step is read. */
 const SCREEN = "post-match";
@@ -139,9 +139,10 @@ function keepDraft(visit, key, next) {
 function stepOf(visit, model, phone) {
   const step = {
     result: () => resultStep(model, { ...draftOf(visit, "result", model), unlocked: visit.ui.unlocked }),
-    shootout: () => shootoutStep(model),
+    shootout: () => shootoutStep(model, visit.ui.drafts.shootout),
     fans: () => fansStep(model, draftOf(visit, "fans", model)),
-    players: () => playersStep(model, playersOf(visit, model), { phone, open: visit.ui.open }),
+    players: () => playersStep(model, playersOf(visit, model), { phone, open: visit.ui.open, nominees: visit.ui.nominees,
+      pending: visit.ui.busy || Boolean(visit.ui.drafts.players) }),
     roster: () => rosterStep(model),
     finance: () => financeStep(model, draftOf(visit, "finance", model)),
     next: () => nextStep(model, draftOf(visit, "next", model)),
@@ -255,10 +256,12 @@ function take(visit, next, { keepPlayers = false } = {}) {
   const finished = finishes(visit.payload, next);
   visit.payload = next;
   if (!was) return { finished: false, tapped: false };
+  if (!sameValues(was[name].mvps, now[name].mvps) || !sameValues(was[name].injuries, now[name].injuries)
+    || now[name].stage !== PLAYERS_STAGE) ui.nominees = null;
   // A visitor following the current step must see the deciding pair before continuing to income.
   if (!visit.step && was.shootout && !was.shootout.winner && now.shootout?.winner) visit.step = "shootout";
   if (!sameValues(was[name], now[name]) || !sameValues(was.result, now.result) || !sameValues(was.shootout, now.shootout)) {
-    Object.assign(ui.drafts, { result: null, fans: null, finance: null, next: null });
+    Object.assign(ui.drafts, { result: null, shootout: null, fans: null, finance: null, next: null });
     ui.unlocked = false;
   }
   if (!keepPlayers && (now[name].stage !== PLAYERS_STAGE || !sameValues(playersValues(was[name]), playersValues(now[name])))) dropPlayers(visit);
@@ -343,7 +346,7 @@ async function sendPlayers(visit) {
 /** A press of the Players step (`changePlayers`): the draft changed and drawn, then written — or kept for the write after the one on its way. */
 function pressPlayers(visit, change) {
   const model = modelOf(visit);
-  if (model.readonly || model.step !== "players") return;
+  if (model.readonly || model.step !== "players" || visit.ui.rollingMvp) return;
   visit.ui.drafts.players = changePlayers(model, playersOf(visit, model), change);
   visit.ui.playersWaiting = true;
   draw(visit);

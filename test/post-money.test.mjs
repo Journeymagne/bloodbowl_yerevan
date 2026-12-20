@@ -65,17 +65,18 @@ test("Expensive Mistakes: a die from 100k, then a D3 or two D6 as the kind needs
   const card = (change) => drawFinance(model, change).querySelectorAll(".g-after__card").at(-1);
   const pending = card({});
   assert.equal(pending.querySelector(".g-after__label").textContent, "Expensive Mistakes");
-  assert.match(pending.textContent, /100k or more in the treasury — roll a D6 at the table\./);
+  assert.match(pending.textContent, /100k or more in the treasury — roll a D6\./);
   const dice = pending.querySelector('[role="radiogroup"][data-after-mistake]');
   assert.equal(dice.querySelectorAll('[role="radio"]').length, 6);
   assert.equal(pending.querySelector(".g-after__mistake--pending").textContent, "Roll the D6");
   assert.match(pending.textContent, /Money in the safe is not at risk\./);
   // 150k and a 1: a Minor Incident, its D3.
   const minor = card({ roll: 1 });
+  assert.equal(minor.querySelectorAll('[data-auto-roll="3"]').length, 1);
   assert.equal(minor.querySelector(".g-after__mistake--loss").textContent, "Minor Incident: you lose D3 × 10k");
   const d3 = minor.querySelector('[role="radiogroup"][data-after-extra="first"]');
   assert.equal(d3.querySelectorAll('[role="radio"]').length, 3);
-  assert.equal(d3.getAttribute("aria-label"), "D3 at the table");
+  assert.equal(d3.getAttribute("aria-label"), "Extra D3");
   assert.equal(card({ roll: 4 }).querySelector(".g-after__mistake").textContent, "Nothing happened");
   // 30k in the safe leaves 120k: still a roll. A treasury of 90k: none.
   const under = modelOf(at(4, 3, begin({ home: { treasury: 10 } })), "finance");
@@ -85,6 +86,7 @@ test("Expensive Mistakes: a die from 100k, then a D3 or two D6 as the kind needs
   // A Catastrophe: two D6.
   const rich = modelOf(at(4, 3, begin({ home: { treasury: 600 } })), "finance");
   const catastrophe = drawFinance(rich, { roll: 1 });
+  assert.equal(catastrophe.querySelectorAll('[data-auto-roll="6"]').length, 3);
   assert.equal(catastrophe.querySelector(".g-after__mistake--loss").textContent, "Catastrophe: 2D6 × 10k is left");
   assert.deepEqual(catastrophe.querySelectorAll('[data-after-extra] ').map((group) => [group.getAttribute("data-after-extra"), group.querySelectorAll('[role="radio"]').length]), [["first", 6], ["second", 6]]);
   assert.equal(drawFinance(rich, { roll: 3 }).querySelector(".g-after__mistake--loss").textContent, "Major Incident: the treasury is halved");

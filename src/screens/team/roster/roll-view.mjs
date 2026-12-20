@@ -180,6 +180,13 @@ export function rollButtonMarkup({ sheet, choices }, label) {
   return footButton({ label, kind: "primary", data: { advanceRoll: true }, busy: Boolean(sheet.busy), reason });
 }
 
+function tableAutoMarkup({ sheet, choices }) {
+  if (sheet.via !== "table" || sheet.roll || sheet.busy || sheet.reason || waitingWords(sheet, sheet.type)) return "";
+  if (!sheet.tableOnly && sheet.rollReason) return "";
+  const hint = sheet.tableOnly ? "" : `<p class="g-advance__note">${escapeHtml(t("teamAdvance.autoKept"))}</p>`;
+  return footButton({ label: rollLabel(sheet, choices), kind: "outline", data: { advanceAuto: true } }) + hint;
+}
+
 /** The tag's small line that says what the site's roll showed: its dice's skills (`diceWords`); none for a roll that shows none. */
 const rollPairMarkup = (words) => (words ? `<span class="g-roster__rollpair">${escapeHtml(words)}</span>` : "");
 
@@ -355,7 +362,7 @@ export function randomRollMarkup(props) {
   const button = desk && sheet.via === "site" && !sheet.roll ? rollButtonMarkup(props, rollLabel(sheet, choices)) : "";
   const bind = bindable(sheet, choices) ? renderButton({ label: t("teamAdvance.bind", { skill: boundSkill(sheet, choices) }), data: { advanceBind: true } }) : "";
   // The result and a desk's button under it, 6 apart as DeskRosterAdv's side column (M10).
-  return `<div class="g-advance__roll g-advance__roll--d16">${viaMarkup(props)}${pairMarkup(props)}<div class="g-advance__outcome">${result}${button}</div>`
+  return `<div class="g-advance__roll g-advance__roll--d16">${viaMarkup(props)}${pairMarkup(props)}<div class="g-advance__outcome">${result}${button}${tableAutoMarkup(props)}</div>`
     + `${alertsMarkup(sheet, choices)}${bind}${facesMarkup(props)}${keptMarkup(sheet)}</div>`;
 }
 
@@ -422,7 +429,7 @@ export function statRollMarkup(props) {
   const result = desk ? "" : `<p class="g-advance__result">${escapeHtml(stats ? t("teamAdvance.statResult", { stats }) : t("teamAdvance.statWait"))}</p>`;
   const button = desk && sheet.via === "site" && !sheet.roll ? rollButtonMarkup(props, rollLabel(sheet, choices)) : "";
   const table = `<p class="g-advance__table">${escapeHtml(d8TableWords(desk))}</p>`;
-  const rolled = `${viaMarkup(props)}${faces}${die}${result}${button}${alertsMarkup(sheet, choices)}`;
+  const rolled = `${viaMarkup(props)}${faces}${tableAutoMarkup(props)}${die}${result}${button}${alertsMarkup(sheet, choices)}`;
   if (part === "roll") return `<div class="g-advance__roll g-advance__roll--d8">${rolled}${table}${keptMarkup(sheet)}</div>`;
   return `<div class="g-advance__roll">${rolled}${choice}${table}${instead}${keptMarkup(sheet)}</div>`;
 }

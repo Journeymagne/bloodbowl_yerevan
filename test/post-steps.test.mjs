@@ -290,9 +290,9 @@ test("the fans: a D6 after a win, a D3 after conceding, none at a draw; Dedicate
   assert.equal(mount(fansStep(safe, fansDraft(safe)).contentHtml).querySelectorAll("[data-after-fans] [role=\"radio\"]").length, 6);
   // The footer: «Next: players» sends it, closed until the die is marked.
   const closed = fansStep(model, fansDraft(model)).footer;
-  assert.deepEqual([closed.kind, closed.action, closed.label, closed.disabled, closed.hint], ["action", "fans", "Next: players", true, "Roll the D6 at the table and mark it"]);
+  assert.deepEqual([closed.kind, closed.action, closed.label, closed.disabled, closed.hint], ["action", "fans", "Next: players", true, "Choose a D6 result or use Auto-roll"]);
   assert.equal(fansStep(model, { ...fansDraft(model), roll: 4 }).footer.disabled, false);
-  assert.equal(fansStep(conceded, fansDraft(conceded)).footer.hint, "Roll the D3 at the table and mark it");
+  assert.equal(fansStep(conceded, fansDraft(conceded)).footer.hint, "Choose a D3 result or use Auto-roll");
   // Passed: read only, on to the players.
   const passed = modelOf(reach(agreed(begin()), { home: 3, away: 3 }), "fans");
   const done = fansStep(passed, fansDraft(passed));
@@ -307,7 +307,7 @@ test("the technical win's D3 is the income's, and the button waits for it", () =
   const group = fragment.querySelector('[role="radiogroup"][data-after-technical]');
   assert.equal(group.getAttribute("aria-label"), "Technical win · D3: (D3 + 2) × 10k");
   assert.equal(group.querySelectorAll('[role="radio"]').length, 3);
-  assert.deepEqual(fansStep(winner, { ...fansDraft(winner), roll: 4 }).footer.hint, "Roll the D3 at the table and mark it");
+  assert.deepEqual(fansStep(winner, { ...fansDraft(winner), roll: 4 }).footer.hint, "Choose a D3 result or use Auto-roll");
   const rolled = mount(fansStep(winner, { ...fansDraft(winner), roll: 4, technicalRoll: 2 }).contentHtml);
   assert.deepEqual(rows(rolled), [["Technical win", "", "40k"]]);
   assert.equal(rolled.querySelector(".g-after__big").textContent, "+40k");
@@ -389,7 +389,7 @@ test("every key in both dictionaries, the modes, outcomes and parts by their set
 });
 
 test("styled as the prototypes draw it; readable; D2; nothing cut with «…»", () => {
-  const sheets = [CSS, "src/screens/matches/prep.css", "toggle.css", "segmented-control.css", "callout.css", "status-chip.css"];
+  const sheets = [CSS, "src/screens/matches/prep.css", "button.css", "toggle.css", "segmented-control.css", "callout.css", "status-chip.css"];
   const states = [begin(), scored(begin()), agreed(begin()), agreed(begin({ events: {} }), { mode: "technical", home: [2, 0], away: [0, 0] }),
     agreed(begin({ events: {} }), { mode: "conceded", home: [2, 0], away: [0, 0] })];
   for (const state of states) {

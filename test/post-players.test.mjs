@@ -5,7 +5,9 @@ import test from "node:test";
 import { HOSTILE, assertCspSafe, assertDictionaryCovers, assertStyled, mount } from "./helpers/ui.mjs";
 import { assertContrast, assertReadable, inMedia, valuesOf } from "./helpers/contrast.mjs";
 import { assertBreakpoints } from "./helpers/css.mjs";
-import { AWAY, FIXTURE, HOME, RECORDS, act, agreed, begin, modelOf, players, reach, tap } from "./helpers/post-cases.mjs";
+import { AWAY, FIXTURE, HOME, RECORDS, act, agreed, begin, data, modelOf, players, reach, tap } from "./helpers/post-cases.mjs";
+import { applyPostAction } from "../src/domain/post-match/state.mjs";
+import { earnedSpp } from "../src/domain/post-match/statistics.mjs";
 import { postMatchUrl } from "../src/core/routes.mjs";
 import { INJURIES, POST_STATS } from "../src/domain/post-match/rules.mjs";
 import { mvpChoices } from "../src/domain/post-match/score.mjs";
@@ -74,6 +76,7 @@ test("a row opens the player's sheet: every counter a stepper, the injury, the c
   assert.equal(dialog.querySelector('[data-action-key="touchdowns"] .g-stepper__value').textContent, "1");
   assert.match(dialog.textContent, /Crowd CAS and Foul CAS are part of CAS/, "said under the steppers (pre-flight L19)");
   const injury = dialog.querySelector('[role="radiogroup"][data-after-injury="h3"]');
+  assert.ok(dialog.querySelector('[data-auto-roll="injury"]'));
   assert.deepEqual(injury.querySelectorAll('[role="radio"]').map((item) => item.getAttribute("data-code")), INJURIES);
   assert.equal(injury.querySelector('[aria-checked="true"]').getAttribute("data-code"), "none");
   assert.ok(!dialog.querySelector("[data-after-stat]"));
@@ -81,6 +84,7 @@ test("a row opens the player's sheet: every counter a stepper, the injury, the c
   const krell = mount(playerSheetMarkup(model, draftOf(model), "h2", { phone: false }));
   assert.ok(krell.querySelectorAll("[data-action-key]").every((cell) => cell.classList.contains("g-stepper--tile")), "a desk's tiles");
   const stat = krell.querySelector('[role="radiogroup"][data-after-stat="h2"]');
+  assert.ok(krell.querySelector('[data-auto-roll="stat"]'));
   assert.deepEqual(words(stat, '[role="radio"]'), ["MA", "ST", "AG", "PA", "AR"]);
   assert.equal(stat.querySelector('[aria-checked="true"]').getAttribute("data-stat"), "ag");
   assert.equal(krell.querySelector('.g-toggle[data-toggle-key="retire:h2"] .g-toggle__label').textContent, "Out for the rest of the season");
@@ -94,7 +98,52 @@ test("a row opens the player's sheet: every counter a stepper, the injury, the c
   assert.ok(shut.querySelectorAll("[data-action-step]").every((button) => button.getAttribute("aria-disabled") === "true"));
   assert.equal(shut.querySelector("[data-action-step]").getAttribute("title"), "The «Players» step is done: it reads only");
   assert.ok(shut.querySelectorAll("[data-after-injury] [role=\"radio\"]").every((item) => item.getAttribute("aria-disabled") === "true"));
+  assert.equal(shut.querySelector("[data-auto-roll]"), null);
   assert.equal(playerSheetMarkup(model, draftOf(model), "nobody", { phone: true }), "");
+});
+
+test("MVP D3 validates the three players on the server and protects the recorded winner", () => {
+  const post = atPlayers();
+  post.home.snapshot.players.push({ id: "star", kind: "star" });
+  post.home.injuries.h7 = { code: "dead" };
+  const request = { type: "roll-mvp", candidates: ["h1", "h6", "h4"], slot: 0 };
+  let rolls = 0;
+  const draw = (state, change = {}) => applyPostAction(state, "home", { ...request, ...change }, data, sides => {
+    assert.equal(sides, 3);
+    rolls++;
+    return 2;
+  });
+  for (const candidates of [["h1", "h2"], ["h1", "h2", "h3", "h4"], ...["h1", "star", "h7", "a1"].map(id => ["h1", "h2", id])]) {
+    assert.throws(() => draw(post, { candidates }), { code: "POST_MVP" });
+  }
+  assert.throws(() => draw(post, { roll: 3 }), { code: "POST_MVP" });
+  assert.equal(rolls, 0);
+  const result = draw(post);
+  assert.deepEqual(result.home.mvps, ["h6"]);
+  assert.equal(earnedSpp(result, "home", "h6"), 5);
+  assert.deepEqual(result.home.mvpRolls, [{ face: 2, winner: "h6", candidates: request.candidates }]);
+  assert.deepEqual(result.away.mvps, []);
+  assert.throws(() => draw(result), { code: "POST_MVP" });
+  assert.throws(() => act(result, "home", { type: "statistics", ...playersDraft(result.home), mvps: ["h5"] }), { code: "POST_MVP" });
+  const reopened = act(result, "home", { type: "reopen" });
+  assert.deepEqual(reopened.home.mvpRolls, result.home.mvpRolls);
+  const corrected = atPlayers(reopened, { home: [3, 3] });
+  assert.deepEqual(corrected.home.mvps, ["h6"]);
+  assert.deepEqual(corrected.home.mvpRolls, result.home.mvpRolls);
+  assert.throws(() => draw(corrected), { code: "POST_MVP" });
+  assert.equal(rolls, 1);
+});
+
+test("a technical win permits two distinct MVP draws, with no replay on a duplicate request", () => {
+  const post = atPlayers(begin(), { mode: "technical", winner: "home" });
+  const draw = (state, name, candidates, slot) => applyPostAction(state, name, { type: "roll-mvp", candidates, slot }, data, () => 1);
+  assert.throws(() => draw(post, "away", ["a1", "a2", "a3"], 0), { code: "POST_MVP" });
+  const first = draw(post, "home", ["h1", "h2", "h3"], 0);
+  assert.throws(() => draw(first, "home", ["h1", "h2", "h3"], 1), { code: "POST_MVP" });
+  assert.throws(() => draw(first, "home", ["h2", "h3", "h4"], 0), { code: "POST_MVP" });
+  const second = draw(first, "home", ["h2", "h3", "h4"], 1);
+  assert.deepEqual(second.home.mvps, ["h1", "h2"]);
+  assert.equal(earnedSpp(second, "home", "h2"), 5);
 });
 
 test("MVP: those who stood out first; one MVP one radio group, two MVPs two pressed buttons at most", () => {
@@ -183,6 +232,7 @@ test("conceding: the veterans' D6, no SPP for the loser", () => {
   const card = fragment.querySelectorAll(".g-after__card").find((item) => item.querySelector("[data-after-departure]"));
   assert.equal(card.querySelector(".g-after__label").textContent, "Veterans after conceding · D6");
   const dice = card.querySelector('[role="radiogroup"][data-after-departure="a1"]');
+  assert.ok(card.querySelector('[data-auto-roll="6"]'));
   assert.equal(dice.getAttribute("aria-label"), "#1 V. Old · D6");
   assert.deepEqual(dice.querySelectorAll('[role="radio"]').map((face) => face.getAttribute("data-die")), ["1", "2", "3", "4", "5", "6"]);
   assert.match(card.textContent, /A player with 3\+ advancements leaves on 1–3\./);
@@ -223,7 +273,7 @@ test("the footer reminds about optional MVPs and advancements; mismatched record
   const model = modelAt(atPlayers());
   const draft = draftOf(model);
   const missing = playersFooter(model, draft);
-  assert.deepEqual([missing.kind, missing.action, missing.label, missing.disabled, missing.hint], ["action", "lock-players", "Next: roster", false, ""]);
+  assert.deepEqual([missing.kind, missing.action, missing.label, missing.disabled, missing.hint], ["action", "lock-players", "Next: team", false, ""]);
   assert.deepEqual(missing.checklist, [{ label: "Choose MVP", done: false }, { label: "Advance players", done: false }]);
   const ready = playersFooter(model, { ...draft, mvps: ["h3"] });
   assert.deepEqual([ready.disabled, ready.hint], [false, ""]);

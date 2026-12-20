@@ -224,7 +224,6 @@ test("the sign-in modal is gone from the page and from the code", () => {
   for (const sheet of ["screens/auth/login.css", "shell/crest.css"]) assert.ok(imports.includes(`@import url("${sheet}");`), sheet);
 });
 
-// M4: the phone's footer was --faint on --surface-2, 2.8 to 3.6:1, at 11px.
 test("the screen's small print is readable in every palette, on a phone and on a wide screen", () => {
   const sheet = "src/screens/auth/login.css";
   const colour = (selector, at = 0) => {
@@ -233,12 +232,10 @@ test("the screen's small print is readable in every palette, on a phone and on a
     return value;
   };
   for (const selector of [".g-auth__tagline", ".g-auth__point-desc"]) assertContrast(colour(selector), ["--header"], 4.5, { what: selector });
-  for (const selector of [".g-auth__footer", ".g-auth__footer .g-auth__link", ".g-auth__switch", ".g-auth__note", ".g-auth__link", ".g-auth__show",
+  for (const selector of [".g-auth__switch", ".g-auth__note", ".g-auth__link", ".g-auth__show",
     ".g-auth__forgot-toggle", ".g-auth__forgot", ".g-meter__label"]) {
     assertContrast(colour(selector), ["--surface-2", "--surface"], 4.5, { what: selector });
   }
-  // From 901px the footer is the league column's, on the header.
-  for (const selector of [".g-auth__footer", ".g-auth__footer .g-auth__link"]) assertContrast(colour(selector, 1), ["--header"], 4.5, { what: `${selector} (wide)` });
 });
 
 test("every key the screen asks for is in both dictionaries", () => {
@@ -293,14 +290,14 @@ test("typing is kept between redraws, Show and the password help answer a click,
   assert.equal(view.querySelector("#auth-password").getAttribute("value"), "secret");
   assert.ok(view.querySelector(".g-meter--2"));
 
-  leaveTo("#/legal");
+  leaveTo("#/ref");
   globalThis.location.hash = "#/login";
   renderLogin("login");
   assert.equal(view.querySelector("#auth-password").getAttribute("value"), "", "the password went when the coach left");
   assert.equal(view.querySelector("#auth-login").getAttribute("value"), "felstell");
   assert.equal(view.querySelector("#auth-password").getAttribute("type"), "password");
   assert.equal(view.querySelector('[aria-controls="auth-forgot"]').getAttribute("aria-expanded"), "false");
-  leaveTo("#/legal");
+  leaveTo("#/ref");
   api.assertAnswered();
 });
 
@@ -314,7 +311,7 @@ test("a registration that breaks a rule is told so on its fields and sends nothi
   assert.equal(api.calls.length, 0);
   assert.equal(view.querySelector("#auth-login-error").textContent, "Username must be at least 3 characters.");
   assert.equal(document.activeElement, view.querySelector("#auth-login"), "the first field to fix has the focus");
-  leaveTo("#/legal");
+  leaveTo("#/ref");
 });
 
 test("a refused sign-in is drawn on the screen, and typing takes it back", async () => {
@@ -338,7 +335,7 @@ test("a refused sign-in is drawn on the screen, and typing takes it back", async
   input("auth-password", "right");
   assert.equal(view.querySelector('[role="alert"]').textContent, "");
   assert.equal(view.querySelector("#auth-password").hasAttribute("aria-invalid"), false);
-  leaveTo("#/legal");
+  leaveTo("#/ref");
   api.assertAnswered();
 });
 
@@ -356,7 +353,7 @@ test("a sign-in the session refuses leaves the form as it was, says so, and stop
   assert.equal(view.querySelector('[role="alert"]').textContent, NO_ANSWER);
   assert.equal(view.querySelector("#auth-login").getAttribute("value"), "felstell");
   assert.equal(view.querySelector("#auth-password").getAttribute("value"), "right");
-  leaveTo("#/legal");
+  leaveTo("#/ref");
   api.assertAnswered();
 });
 
@@ -370,7 +367,7 @@ test("a second press while the first is out sends nothing more", async () => {
   fireEvent(view.querySelector("[data-auth-form]"), "submit");
   await settle();
   assert.equal(posts("/api/auth/login"), 1);
-  leaveTo("#/legal");
+  leaveTo("#/ref");
   api.assertAnswered();
 });
 
@@ -426,7 +423,7 @@ test("a refusal keeps the focus in the form, on the field it is about", async ()
   fireEvent(view.querySelector("[data-auth-form]"), "submit");
   await settle();
   assert.ok(document.activeElement === view.querySelector("#auth-login"));
-  leaveTo("#/legal");
+  leaveTo("#/ref");
   api.assertAnswered();
 });
 
@@ -468,7 +465,7 @@ test("another login typed after that is another account to register", async () =
   await settle();
   input("auth-login", "rookie2");
   assert.equal(submitButton().textContent, "Create account");
-  leaveTo("#/legal");
+  leaveTo("#/ref");
 });
 
 // Final-wave item 4: a password shown as text is a text field, which a browser spell-checks (and may send to a

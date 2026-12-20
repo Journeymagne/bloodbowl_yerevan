@@ -248,6 +248,8 @@ tfoot .g-rtable__glabel {
 
 @media (max-width: 900px) {
   .g-rtable__col--stats { width: 36px; }
+  .g-rtable:has(.g-rtable__col--spp:not(.g-rtable__col--desk)) .g-rtable__col--stats { width: clamp(25px, 7.7vw, 36px); }
+  .g-rtable__col--spp:not(.g-rtable__col--desk) { width: 49px; }
 
   .g-rtable__c--desk,
   .g-rtable__h.g-rtable__c--desk,

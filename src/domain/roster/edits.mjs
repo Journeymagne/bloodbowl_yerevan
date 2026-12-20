@@ -13,6 +13,7 @@ import { FAVOURED_ROLLS } from "../post-match/rules.mjs";
 import { absenceOf, applyInjuryEffects, markChanged } from "./absence.mjs";
 import { LAST_SHIRT_NUMBER } from "./build.mjs";
 import { favouredSkillCost } from "./costs.mjs";
+import { adminEditOf, validAdminEdit } from "./admin-edit.mjs";
 import {
   canonicalSkillName, favouredSkillNames, heldSkillKeys, normalizePlayerAdvancements, normalizePlayerExtraSkills,
   normalizePlayerFavouredSkills, setRosterCaptain, storedPlayerId,
@@ -245,6 +246,7 @@ export function fixRefusal(team, draft, playerId, fix) {
 /** What an edit, a fix or an advancement can change of a player, apart from his injuries, as values to compare. */
 function editedValues(player) {
   return JSON.stringify([
+    player.adminEdit,
     String(player.number ?? ""), String(player.name ?? ""), Boolean(player.isCaptain ?? player.captain),
     normalizePlayerAdvancements(player.advancements),
     normalizePlayerFavouredSkills(NO_ROW, player.favouredSkills ?? []),
@@ -283,6 +285,12 @@ export function applyFix(team, draft, playerId, fix) {
   if (refusal) return { applied: false, ...refusal };
   const player = playerOf(draft, playerId), row = rowsForTeam(team)[Number(player.rowIndex)], whole = wholeFix(player, fix);
   const before = editedValues(player) + injuryValues(player);
+  if (fix.admin) {
+    const edit = adminEditOf(fix.admin);
+    if (!validAdminEdit(edit)) return { applied: false, code: "ADMIN_VALUE", params: {} };
+    if (edit.add.length || edit.remove.length || edit.value != null) player.adminEdit = edit;
+    else delete player.adminEdit;
+  }
   player.nigglingInjuries = whole.niggling;
   player.niglingInjury = whole.niggling > 0;
   healInjuries(player, { lasting: whole.lasting });

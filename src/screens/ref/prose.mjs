@@ -1,6 +1,6 @@
 /**
  * The one wrapper of the reference's prose: what prose.css styles, around a page's text. The article,
- * the overview's card, the legal page, the Skill Table, a skill's panel and the roster's sheet of a skill
+ * the overview's card, the Skill Table, a skill's panel and the roster's sheet of a skill
  * all draw their text through it, so the class is written in one place.
  */
 

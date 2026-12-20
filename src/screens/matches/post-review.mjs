@@ -98,9 +98,9 @@ function reviewFooter(model) {
  */
 export function reviewStep(model) {
   const other = otherSide(model.sideName);
-  const cards = `<div class="g-after__sides">${sideCard(model, model.sideName, model.preview)}${sideCard(model, other, previewOf(model.post, other, model.data))}</div>`;
+  const cards = model.other.proxy ? sideCard(model, model.sideName, model.preview) : `<div class="g-after__sides">${sideCard(model, model.sideName, model.preview)}${sideCard(model, other, previewOf(model.post, other, model.data))}</div>`;
   // What the finish will do, until it is done: then the «finished» callout over the cards says it.
-  const note = model.completed ? "" : noteMarkup(t(model.kind === "friendly" ? "after.reviewNoteFriendly" : "after.reviewNote"));
+  const note = model.completed ? "" : noteMarkup(t(model.other.proxy ? "after.proxyFinish" : model.kind === "friendly" ? "after.reviewNoteFriendly" : "after.reviewNote"));
   return { contentHtml: `${shootoutSummary(model.post)}${cards}${postGettingEvenMarkup(model)}${note}`, asideHtml: resultCard(model), footer: reviewFooter(model), cardTitle: t("after.reviewTitle") };
 }
 

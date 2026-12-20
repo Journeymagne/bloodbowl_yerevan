@@ -20,10 +20,10 @@ import { publicEvent } from "./match-events-store.mjs";
 import { gamesPlayedBefore } from "./post-match.mjs";
 
 const SELECT_MATCHES = `
-  SELECT id, match_kind, season_id, round_number, result_status, preparation_status, home_team_id, away_team_id, home_team_name, away_team_name,
+  SELECT id, match_kind, season_id, round_number, result_status, preparation_status, home_team_id, away_team_id, home_team_name, CASE WHEN finals_proxy THEN 'Proxy' ELSE away_team_name END AS away_team_name,
          home_touchdowns, away_touchdowns
     FROM match_pairing_context
-   WHERE $1::uuid IN (home_team_id, away_team_id) AND home_team_id IS NOT NULL AND away_team_id IS NOT NULL
+   WHERE $1::uuid IN (home_team_id, away_team_id) AND home_team_id IS NOT NULL AND (away_team_id IS NOT NULL OR finals_proxy)
      AND (result_status = 'confirmed' OR preparation_status = 'in_progress')
      AND ($2::uuid IS NULL OR (match_kind = 'league' AND season_id = $2::uuid))
    ORDER BY created_at, id`;
@@ -114,5 +114,13 @@ export async function loadPlayerHistory(db, { teamId, playerId, seasonId = null 
     }));
   }
   const career = playerHistory(playerId, matches, events.filter((event) => event.pairingId === null));
-  return { playerId, matches: career.matches.map((entry, at) => ({ ...entry, ...describeMatch(pairings[at], teamId) })), outside: career.outside };
+  // A BYE contributes SPP without adding a fixture to the player's games played.
+  const { rows: [{ awards }] } = await db.query(
+    `SELECT count(*)::int AS awards FROM match_pairing_context p
+       CROSS JOIN LATERAL unnest(p.finals_bye_mvps) AS m(player_id)
+      WHERE p.home_team_id=$1 AND m.player_id=$2 AND ($3::uuid IS NULL OR p.season_id=$3)`,
+    [teamId, playerId, seasonId],
+  );
+  return { playerId, matches: career.matches.map((entry, at) => ({ ...entry, ...describeMatch(pairings[at], teamId) })),
+    outside: career.outside, ...(awards ? { byeMvps: awards } : {}) };
 }

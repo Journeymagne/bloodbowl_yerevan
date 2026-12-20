@@ -17,3 +17,9 @@ export function validAdminEdit(edit) {
   }
   return true;
 }
+
+export function adminEditOf({ add, remove, price }) {
+  const raw = price.trim().replace(",", ".");
+  const value = raw === "" ? undefined : /^\d+(\.\d{1,3})?$/.test(raw) ? Number(raw) : NaN;
+  return { add, remove, ...(value === undefined ? {} : { value }) };
+}

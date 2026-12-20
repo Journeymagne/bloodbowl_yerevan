@@ -32,6 +32,7 @@
  * The post-match draws the same sheet (stage 09b) and lends its own take, ask and bind: its advancement is an action of
  * the post-match, its roll the post-match's.
  */
+import { randomPicks } from "../../../ui/auto-roll.mjs";
 import { t } from "../../../core/i18n.mjs";
 import { state } from "../../../core/state.mjs";
 import { view } from "../../../core/view.mjs";
@@ -201,7 +202,8 @@ export function takenHeld(line, { level, type, grant }) {
 export function advanceSheetOf(sheet, line, where) {
   if (where.mode.kind === "match") return null;
   if (sheet.step === "done") return takenHeld(line, sheet.taken) ? { ...sheet, reason: undoClosed(line, where) } : null;
-  return { ...sheet, reason: advanceClosed(line, where), rollReason: rollClosed(line, where), noSite: Boolean(where.admin) };
+  return { ...sheet, reason: advanceClosed(line, where), rollReason: rollClosed(line, where), noSite: Boolean(where.admin),
+    tableOnly: Boolean(where.admin || where.tableOnly?.(line.id)) };
 }
 
 /** The advancement's sheet while it is chosen in, or null: none open, another kind, or on its done step (a press there is a second press). */
@@ -394,6 +396,23 @@ function pressedFace(sheet, choices, face) {
   return sheet.type === "random" ? markedFace(sheet, choices, face) : null;
 }
 
+/** Table-only players can fill their editable marks. Coaches use the same recorded, single site roll from either tab. */
+function autoAdvance(saving, lent, now, change) {
+  if (!now || now.reason) return;
+  const { sheet, choices, where, line } = now;
+  if (sheet.via !== "table" || sheet.asking || sheet.roll || sheet.instead || waitingWords(sheet, sheet.type)) return;
+  if (!where.admin && !where.tableOnly?.(line.id)) {
+    if (rollClosed(line, where)) return;
+    Object.assign(sheet, { via: "site", face: null, marks: [], skill: "", stat: "" });
+    return askFor(saving, lent, now);
+  }
+  if (sheet.type === "stat") return change(sheet, { face: 1 + Math.floor(Math.random() * 8), stat: "" });
+  if (sheet.type !== "random") return;
+  const open = choices.skills.flatMap((skill, i) => skill.held ? [] : [i + 1]);
+  const marks = randomPicks(open, diceCount(sheet, choices));
+  if (marks.length) change(sheet, { marks, skill: marks.length === 1 ? choices.skills[marks[0] - 1].name : "" });
+}
+
 /**
  * The roll's presses: the way (before a roll on the site, or after one the player cannot take as it is); «Roll two D16»
  * and «Roll D8» (`askFor`); a face at the table — the D16's marked and unmarked, the D8's pressed again and again —
@@ -412,6 +431,7 @@ function rollHandlers(saving, lent, { pressed, change }) {
       else change(sheet, { via, face: null, marks: [], stat: "", instead: false, skill: via === "site" ? soleSkill(sheet.roll) : "" });
     },
     onAdvanceRoll: () => askFor(saving, lent, pressed()),
+    onAdvanceAuto: () => autoAdvance(saving, lent, pressed(), change),
     onAdvanceFace: (face) => {
       const now = pressed();
       const fields = now && pressedFace(now.sheet, now.choices, face);
