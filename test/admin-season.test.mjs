@@ -255,7 +255,7 @@ it("the round under way: its pairs in the prototype's columns, the generation cl
   assert.equal(view.querySelector(".g-pagehead__sub").textContent, "Administration → Season · Swiss system");
   assert.deepEqual(view.querySelectorAll(".g-admin__switch a").map((link) => link.getAttribute("aria-current")), [null, "page", null], "the season's section");
   assert.deepEqual(view.querySelectorAll(".g-adminseason__tabs a").map((link) => [link.textContent, link.getAttribute("href"), link.getAttribute("aria-current")]),
-    [["Rounds and pairs", "#/administration/season", "page"], ["Entries", "#/administration/season/entries", null]]);
+    [["Rounds and pairs", "#/administration/season", "page"], ["Format & entries", "#/administration/season/entries", null]]);
   assert.equal(view.querySelector(".g-adminseason__round h2").textContent, "Round 7 · on");
   const rows = view.querySelectorAll('.g-adminseason__round [role="row"]');
   assert.equal(rows.length, 1 + 4);

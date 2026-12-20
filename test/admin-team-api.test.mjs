@@ -11,6 +11,39 @@ import { scratchSkip } from "./helpers/scratch-db.mjs";
 // plays (TEAM_IN_MATCH), these take. `GET /api/admin/teams/:id` says whether the team plays and lists its matches.
 
 const db = { skip: scratchSkip };
+
+test("only the admin may set, change or clear a player's price and skill corrections", db, () => withApiDatabase(async ({ client }) => {
+  const owner = await seedCoach(client, "coach"), admin = await seedCoach(client, "admin", { admin: true });
+  const id = await seedTeam(client, owner.id, { players: 7 });
+  const patch = (token, body, asAdmin = false) => callApi("PATCH", `/api/${asAdmin ? "admin/" : ""}teams/${id}`, { token, body });
+  const original = await teamRow(client, id);
+  const body = { name: original.name, revision: original.revision, roster: original.roster, baseTeamSlug: original.base_team_slug };
+  const player = body.roster.players[0];
+  player.rowIndex = 3;
+  player.statMods = { ma: 1 };
+  player.adminEdit = { value: 125, add: ["Guard"], remove: ["Block"] };
+  assert.equal((await patch(owner.token, body)).status, 403);
+  assert.equal((await patch(owner.token, body, true)).status, 403);
+  assert.equal((await callApi("POST", "/api/teams", { token: owner.token, body })).status, 403);
+  player.adminEdit.value = -1;
+  assert.equal((await patch(admin.token, body, true)).status, 400);
+  player.adminEdit.value = 125;
+  const answer = await patch(admin.token, body, true);
+  assert.equal(answer.status, 200);
+  const team = answer.body.team, edited = team.roster.players[0];
+  assert.deepEqual(edited.adminEdit, player.adminEdit);
+  assert.equal(edited.statMods.ma, 1);
+  edited.name = "Boris";
+  const ordinary = await patch(owner.token, team);
+  assert.equal(ordinary.status, 200);
+  team.revision = ordinary.body.team.revision;
+  edited.adminEdit.value = 20;
+  assert.equal((await patch(owner.token, team)).status, 403);
+  delete edited.adminEdit;
+  assert.equal((await patch(owner.token, team)).status, 403);
+  assert.equal((await patch(admin.token, team, true)).status, 200);
+  assert.equal((await teamRow(client, id)).roster.players[0].adminEdit, undefined);
+}));
 const NOBODY = "44444444-4444-4444-8444-444444444444";
 const treasury = (teamId, token, body) => callApi("POST", `/api/admin/teams/${teamId}/treasury`, { token, body });
 const death = (teamId, playerId, token, body) => callApi("POST", `/api/admin/teams/${teamId}/players/${playerId}/death`, { token, body });

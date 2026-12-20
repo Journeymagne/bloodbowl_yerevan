@@ -29,23 +29,22 @@ import { wireOptionLists } from "../../ui/option-card.mjs";
 import { wireResourceCounters } from "../../ui/resource-counter.mjs";
 import { renderSegmentedControl, wireSegmentedControls } from "../../ui/segmented-control.mjs";
 import { confirmAction, patchWithModal, wireSheets } from "../../ui/sheet.mjs";
+import { readFormat, syncFormat } from "../seasons/format.mjs";
 import { loadSeason } from "../season/season-data.mjs";
 import { isPhone, onPhoneChange } from "../team/roster/screen.mjs";
 import { adminHeadMarkup, adminRefusalMarkup, isAdminViewer } from "./frame.mjs";
 import { MOST, RESULT_SHEET, adminResultBody, adminResultDraft, resultSheetMarkup, resultSheetModel } from "./result-sheet.mjs";
-import { ENTRY_SHEET, entriesMarkup, entriesModel, entrySheetMarkup, placesFrom } from "./season-entries.mjs";
+import { ENTRY_SHEET, entriesMarkup, entriesModel, entrySheetMarkup } from "./season-entries.mjs";
 import { adminRoundsMarkup, seasonRoundsModel } from "./season-rounds.mjs";
 
 const SEASON_PATH = "/api/season/admin";
 
 /**
- * A visit of the screen: its tab, the scores awaiting as read, the rounds before open, the write on its way, the last
- * refusal, the sheet (a pair's, or «+ Entry»'s: `kind: "entry"`); the entries' playoff places as typed (null: the
- * season's) and why they were not sent, the withdrawn open.
+ * An open sheet and unsaved format fields belong to this visit.
  */
 function newVisit(tab) {
   return { here: true, tab: tab === "entries" ? "entries" : "", awaiting: null, awaitingRead: 0, pastOpen: false, busy: "", refusal: "", sheet: null,
-    entries: { places: null, placesError: "", goneOpen: false } };
+    entries: { format: null, goneOpen: false } };
 }
 
 /** Whether the sheet open is «+ Entry»'s, not a pair's. */
@@ -344,33 +343,26 @@ async function deletePair(visit, button, id) {
   await sheetWrite(visit, "delete", () => seasonWrite(`${SEASON_PATH}/pairings/${id}`, { method: "DELETE" }));
 }
 
-/**
- * The playoff places as typed: said wrong before anything is sent (the field takes the focus back), else one PATCH. The
- * season it answers with is put in place; an answer that did not come back has it read again (`seasonWrite`). Either
- * way the field then shows the places the server holds — it is the one place on the screen that shows them, so what was
- * typed must not stand there as if saved. A refusal, or a write that never went, keeps what was typed.
- */
-async function savePlaces(visit, input) {
-  const entries = visit.entries;
+async function saveFormat(visit, form) {
   if (visit.busy) return;
-  const typed = input?.value ?? entries.places ?? "";
-  const places = placesFrom(typed);
-  Object.assign(entries, { places: typed, placesError: places.error ?? "" });
-  if (places.error) {
-    draw(visit);
-    view.querySelector("form[data-entries-places] input")?.focus();
-    return;
-  }
+  const body = readFormat(form);
+  visit.entries.format = body;
   const outcome = await act(visit, "places", async () => {
-    const written = await seasonWrite(`${SEASON_PATH}/settings`, { method: "PATCH", body: { playoffPlaces: places.value } });
-    if (written.answer || written.unknown) entries.places = null;
+    const written = await seasonWrite(SEASON_PATH + "/settings", { method: "PATCH", body });
+    if (written.answer || written.unknown) visit.entries.format = null;
     return written;
   });
   if (!visit.here || !(outcome?.answer || outcome?.unknown)) return;
-  // A patch leaves a focused field's value alone (Enter sent the form from it): the server's places are put in by hand.
-  const field = view.querySelector("form[data-entries-places] input");
-  const held = entriesModel(state.season.data).places;
-  if (field) field.value = held === null ? "" : String(held);
+  const current = view.querySelector("[data-entries-places]");
+  const saved = state.season.data?.season;
+  if (!current || !saved) return;
+  // The DOM patch preserves a focused control, even on a lost response.
+  for (const key of Object.keys(body)) {
+    const input = current.querySelector('[name="' + key + '"]');
+    if (key === "lateRegistration") input.checked = saved[key] ?? true;
+    else if (saved[key] !== undefined) input.value = String(saved[key] ?? "");
+  }
+  syncFormat(current);
 }
 
 /**
@@ -379,15 +371,15 @@ async function savePlaces(visit, input) {
  */
 function wireEntries(visit, events) {
   const entries = visit.entries;
-  events.on("input", "form[data-entries-places] input", (event, input) => {
-    entries.places = input.value ?? "";
-    if (!entries.placesError) return;
-    entries.placesError = "";
-    draw(visit);
+  events.on("change", '[name="playoffPlaces"]', (_, select) => {
+    const form = select.closest("form");
+    syncFormat(form);
+    entries.format = readFormat(form);
   });
+  events.on("input", "form[data-entries-places]", (_, form) => { entries.format = readFormat(form); });
   events.on("submit", "form[data-entries-places]", (event, form) => {
     event.preventDefault?.();
-    void savePlaces(visit, form.querySelector("input"));
+    void saveFormat(visit, form);
   });
   events.on("click", "[data-entries-activate]", (event, button) => {
     const teamId = button.getAttribute("data-entries-activate");

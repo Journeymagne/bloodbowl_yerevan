@@ -15,6 +15,7 @@
 import { t } from "../../../core/i18n.mjs";
 import { toast } from "../../../components/toast.mjs";
 import { identityOf } from "../../../domain/roster/edits.mjs";
+import { graduationActions, resumeGraduation } from "./graduation.mjs";
 import { advanceHandlers, advanceSheetOf } from "./advance.mjs";
 import { careerHandlers } from "./career.mjs";
 import { fixChanged, fixHandlers, fixSheetOf } from "./fix.mjs";
@@ -64,7 +65,10 @@ export function playerSheetOf(visit, lines, where) {
   const { sheet } = visit;
   const line = sheet ? rosterLineOf(lines, sheet.key) : null;
   if (!line || where.mode.kind === "match") return null;
-  if (sheet.kind === "advance") return advanceSheetOf(sheet, line, where);
+  if (sheet.kind === "advance") {
+    if (where.closing) resumeGraduation(sheet, where.closing, line);
+    return advanceSheetOf(sheet, line, where);
+  }
   if (sheet.kind === "unadvance") return undoSheetOf(sheet, line, where);
   if (sheet.kind === "fix") return fixSheetOf(sheet, line, where);
   return sheet.kind === "edit" ? seededSheetOf(sheet, line, where, { seedOf: identityOf, changed: "teamPlayer.edit.changed" }) : null;
@@ -194,7 +198,7 @@ export function playerHandlers(saving, lent) {
     const { number, name, captain } = player.line;
     return { kind: "edit", key, form: { number, name, captain }, seed: identityOf(player.stored), refusal: "" };
   };
-  const advance = advanceHandlers(saving, lent);
+  const advance = advanceHandlers(saving, graduationActions(saving, lent));
   return {
     ...advance,
     ...fixHandlers(saving, lent),

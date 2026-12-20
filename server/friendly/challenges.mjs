@@ -20,10 +20,10 @@ export async function listChallenges(userId) {
       t.base_team_slug AS sender_team_slug
       FROM friendly_challenges c JOIN users su ON su.id=c.sender_id JOIN users ru ON ru.id=c.recipient_id
       JOIN saved_teams t ON t.id=c.sender_team_id WHERE c.sender_id=$1 OR c.recipient_id=$1 ORDER BY c.created_at DESC LIMIT 100`, [userId]),
-    pool.query("SELECT id,name,base_team_slug,created_at,updated_at FROM saved_teams WHERE user_id=$1 ORDER BY updated_at DESC", [userId]),
+    pool.query("SELECT id,name,base_team_slug,created_at,updated_at FROM saved_teams WHERE user_id=$1 AND NOT club_held(id) ORDER BY updated_at DESC", [userId]),
     pool.query(`SELECT u.id,u.login,json_agg(json_build_object('id',t.id,'name',t.name,'baseTeamSlug',t.base_team_slug)
       ORDER BY t.updated_at DESC, t.id) AS teams
-      FROM users u JOIN saved_teams t ON t.user_id=u.id WHERE u.id<>$1 GROUP BY u.id ORDER BY u.login_key`, [userId]),
+      FROM users u JOIN saved_teams t ON t.user_id=u.id WHERE u.id<>$1 AND NOT club_held(t.id) GROUP BY u.id ORDER BY u.login_key`, [userId]),
   ]);
   return { challenges: challenges.rows.map(row => ({ id: row.id, sender: { id: row.sender_id, login: row.sender_login },
     recipient: { id: row.recipient_id, login: row.recipient_login },
@@ -33,7 +33,7 @@ export async function listChallenges(userId) {
 }
 
 async function ownedTeam(client, teamId, userId) {
-  const team = (await client.query("SELECT id FROM saved_teams WHERE id=$1 AND user_id=$2 FOR UPDATE", [challengeId(teamId), userId])).rows[0];
+  const team = (await client.query("SELECT id FROM saved_teams WHERE id=$1 AND user_id=$2 AND NOT club_held(id) FOR UPDATE", [challengeId(teamId), userId])).rows[0];
   if (!team) throw httpError(404, "TEAM_NOT_FOUND");
   return team.id;
 }

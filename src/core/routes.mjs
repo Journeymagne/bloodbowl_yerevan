@@ -201,6 +201,7 @@ const PLAIN_ROUTES = new Map([
  * group that did not match is `""`.
  */
 const ID_ROUTES = [
+  [/^seasons(?:\/([^/]+)(?:\/([^/]+)(?:\/([^/]+))?)?)?$/, "seasons", "id", "mode", "section"],
   [/^finals(?:\/([^/]+))?$/, "finals", "id"],
   [/^administration\/finals(?:\/([^/]+))?$/, "adminFinals", "id"],
   [/^t\/([^/]+)$/, "team", "teamId"],

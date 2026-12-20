@@ -2,9 +2,7 @@
  * «Season · Entries» (stage 12, decisions 6 and 20; DeskAdminEntries.html): who plays the season, as a model and its
  * markup.
  *
- * - «Playoffs»: how many places the league table draws its zone around (`seasons.playoff_places`, 1–64), or none — then
- *   the table has no zone (the owner's answer). The prototypes have no such card (pre-flight L21: one of the
- *   differences the spec's §7 lists); it is drawn as the screen's other cards are.
+ * - The season format controls the standings cutoff, actual draw and late registration.
  * - «Entries · 8»: each team in the season with its coach, and where it is in its life — in the season, or still in
  *   its build with what it has spent of the starting budget (`startingBudget` less its treasury, the admin's block of
  *   `/api/season`). A build moves into the season (`POST /api/teams/:id/activate`), which closes its Start Re-rolls
@@ -24,31 +22,11 @@ import { renderCallout } from "../../ui/callout.mjs";
 import { assertLinkHref } from "../../ui/markup.mjs";
 import { renderOptionList } from "../../ui/option-card.mjs";
 import { renderSheet } from "../../ui/sheet.mjs";
-import { renderTextField } from "../../ui/text-field.mjs";
+import { formatFields } from "../seasons/format.mjs";
 import { actionMarkup } from "./season-rounds.mjs";
 
 /** The «+ Entry» sheet's id: what the screen opens it by. */
 export const ENTRY_SHEET = "admin-entry";
-/** The playoff places a season takes (017's CHECK; `PATCH /api/season/admin/settings`). */
-export const PLAYOFF_PLACES = Object.freeze({ min: 1, max: 64 });
-
-const PLACES_FIELD = "admin-playoff-places";
-
-/**
- * The playoff places as typed: a whole number from 1 to 64, or nothing for no zone; anything else is said before it is
- * sent.
- * @param {string} typed
- * @returns {{value: number|null}|{error: string}}
- */
-export function placesFrom(typed) {
-  const value = String(typed ?? "").trim();
-  if (!value) return { value: null };
-  const places = /^\d+$/.test(value) ? Number(value) : NaN;
-  if (places >= PLAYOFF_PLACES.min && places <= PLAYOFF_PLACES.max) return { value: places };
-  return { error: t("adminSeason.playoffInvalid", PLAYOFF_PLACES) };
-}
-
-/** A count that is a number, else null (a treasury the block does not say). */
 const amountOf = (value) => (value === null || value === undefined || value === "" || !Number.isFinite(Number(value)) ? null : Number(value));
 
 /** One entry as the screen shows it: its team and coach, its stage, what a build has spent, where its team is edited. */
@@ -80,17 +58,20 @@ export function entriesModel(seasonData) {
   const active = (seasonData?.entries ?? []).filter((entry) => !entry.withdrawnAt);
   const teamsIn = new Set(active.map((entry) => entry.team?.id)), coachesIn = new Set(active.map((entry) => entry.user?.id));
   const places = Number(seasonData?.season?.playoffPlaces);
-  const out = savedList.filter((team) => !teamsIn.has(team.id));
+  const closed = seasonData?.season?.registrationOpen === false;
+  const out = closed ? [] : savedList.filter((team) => !teamsIn.has(team.id));
   const candidates = out.filter((team) => !coachesIn.has(team.owner?.id)).map((team) => ({
     teamId: team.id, team: team.name ?? "—", coach: team.owner?.login ?? "", stage: team.stage === "draft" ? "draft" : "active",
     label: t("adminSeason.entryOption", { team: team.name ?? "—", coach: team.owner?.login ?? "" }),
   }));
   return {
-    places: Number.isInteger(places) && places >= PLAYOFF_PLACES.min ? places : null,
+    places: Number.isInteger(places) && places >= 1 ? places : null,
     entries: active.map((entry) => lineOf(entry, savedTeams)),
     withdrawn: (seasonData?.historicalEntries ?? []).filter((entry) => entry.withdrawnAt).map((entry) => lineOf(entry, savedTeams)),
     candidates,
-    noCandidate: candidates.length ? "" : t(out.length ? "adminSeason.noCandidatesCoach" : "adminSeason.noCandidates"),
+    season: seasonData?.season,
+    minimum: Math.max(1,...(seasonData?.rounds ?? []).map(r=>r.roundNumber)),
+    noCandidate: closed ? t("error.SEASON_REGISTRATION") : candidates.length ? "" : t(out.length ? "adminSeason.noCandidatesCoach" : "adminSeason.noCandidates"),
   };
 }
 
@@ -102,17 +83,13 @@ function headMarkup(title, actions = "", data = "") {
     + `${actions ? `<span class="g-adminseason__actions">${actions}</span>` : ""}</div>`;
 }
 
-/** «Playoffs»: the places, «Save» beside them, the rule under them; what was typed stays until it is saved. */
-function playoffMarkup(model, { busy, places, placesError }) {
-  const value = places ?? (model.places === null ? "" : String(model.places));
+function playoffMarkup(model, {busy, format}) {
+  if (model.season?.closing || model.season?.status==="archived" || model.season?.finalsStatus==="completed") return "";
   const save = `<button type="submit" class="g-adminseason__btn g-adminseason__btn--go"${busy === "places" ? ' aria-busy="true" aria-disabled="true"' : ""}`
     + ` data-entries-places-save>${escapeHtml(t("common.save"))}</button>`;
-  const fieldHtml = renderTextField({
-    id: PLACES_FIELD, name: "playoffPlaces", label: t("adminSeason.playoffPlaces"), value, inputmode: "numeric", autocomplete: "off",
-    help: t("adminSeason.playoffNote"), error: placesError, actionHtml: save,
-  });
+  const fieldHtml = formatFields({...model.season,...format}, model.minimum);
   return `<section class="g-admin__card g-adminentries__playoff">${headMarkup(t("adminSeason.playoff"))}`
-    + `<form class="g-adminentries__places" data-entries-places novalidate>${fieldHtml}</form></section>`;
+    + `<form class="g-adminentries__places" data-entries-places>${fieldHtml}${save}</form></section>`;
 }
 
 /** What a row says of its team: in the season; in the build with what it spent, or its treasury when it holds more than it started with. */
@@ -168,11 +145,10 @@ function goneMarkup(model, open) {
 /**
  * «Entries»: the playoff places, the entries, the withdrawn.
  * @param {ReturnType<typeof entriesModel>} model
- * @param {{busy?: string, places?: string|null, placesError?: string, goneOpen?: boolean}} [view] the write on its way (its key), the places as typed
- *   (null: the season's), why they were not sent, the withdrawn open
+ * @param {{busy?: string, format?: object|null, goneOpen?: boolean}} [view] the write on its way (its key), the edited format and withdrawn list state
  */
-export function entriesMarkup(model, { busy = "", places = null, placesError = "", goneOpen = false } = {}) {
-  return playoffMarkup(model, { busy, places, placesError }) + listMarkup(model, busy) + goneMarkup(model, goneOpen);
+export function entriesMarkup(model, { busy = "", format = null, goneOpen = false } = {}) {
+  return playoffMarkup(model, { busy, format }) + listMarkup(model, busy) + goneMarkup(model, goneOpen);
 }
 
 /**

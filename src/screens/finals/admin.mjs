@@ -1,5 +1,6 @@
 import { escapeHtml } from "../../core/dom.mjs";
 import { getLocale, t } from "../../core/i18n.mjs";
+import { minFinalsRounds } from "../../domain/finals-format.mjs";
 import { adminSeasonUrl } from "../../core/routes.mjs";
 import { renderButton, renderFoldButton } from "../../ui/button.mjs";
 import { renderCallout } from "../../ui/callout.mjs";
@@ -15,7 +16,7 @@ function command(visit, action, label, { disabled = false, kind = "primary" } = 
 }
 
 function minimumRounds(finals) {
-  return Math.max(3, finals.currentRound, ...finals.rounds.map((round) => round.roundNumber));
+  return Math.max(minFinalsRounds(finals.playoffSize), finals.currentRound, ...finals.rounds.map((round) => round.roundNumber));
 }
 
 function invalidLimit(value, min) {
@@ -32,23 +33,25 @@ function limitMarkup(value, min, button) {
 
 export function attendanceMarkup(data, visit) {
   const { candidates, ready } = data;
+  const size = data.season?.playoffPlaces ?? 8;
+  const min = minFinalsRounds(size);
   const entries = selectedEntries(candidates, visit.selected);
   const seeds = new Map(entries.map((entry) => [entry.id, entry.seed]));
   const all = entries.length === candidates.length;
   const rows = candidates.map((entry, i) => {
     const seed = seeds.get(entry.id);
-    const label = seed && (seed <= 8 ? `#${seed}` : t("finals.swissShort"));
+    const label = seed && (seed <= size ? `#${seed}` : t("finals.swissShort"));
     return `<label class="g-finals__check"><input type="checkbox" data-attend="${escapeHtml(entry.id)}"${seed ? " checked" : ""}>`
       + `<span>${i + 1}</span>${teamMarkup(entry)}<b>${escapeHtml(label)}</b></label>`;
   }).join("");
   const toggle = renderButton({ label: t(all ? "finals.clear" : "finals.selectAll"), data: { checkAll: !all ? "yes" : "no" } });
   const title = t("finals.attendance", { count: entries.length, total: candidates.length });
-  const button = command(visit, "create", t("finals.create"), { disabled: !ready || entries.length < 8 || invalidLimit(visit.limit, 3) });
+  const button = command(visit, "create", t("finals.create"), { disabled: !ready || entries.length < size || invalidLimit(visit.limit, min) });
   const warning = !ready ? renderCallout({ tone: "warn", title: t("finals.incomplete"), href: adminSeasonUrl() }) : "";
-  const preview = entries.length ? bracketMarkup({ entries, rounds: [] }, visit.stage) : "";
+  const preview = entries.length ? bracketMarkup({ entries, rounds: [], playoffSize: size }, visit.stage) : "";
   return `${warning}<section class="g-finals__panel"><div class="g-finals__bar"><h2 aria-live="polite">${escapeHtml(title)}</h2>${toggle}</div>`
-    + `<p>${escapeHtml(t("finals.attendanceHint"))}</p><div class="g-finals__candidates">${rows}</div>`
-    + `${limitMarkup(visit.limit, 3, button)}${entries.length < 8 ? `<p>${escapeHtml(t("finals.minTeams"))}</p>` : ""}</section>${preview}`;
+    + `<p>${escapeHtml(t("finals.attendanceHint", {size}))}</p><div class="g-finals__candidates">${rows}</div>`
+    + `${limitMarkup(visit.limit, min, button)}${entries.length < size ? `<p>${escapeHtml(t("finals.minTeams", {size}))}</p>` : ""}</section>${preview}`;
 }
 
 export function teamName({ team, user }) {

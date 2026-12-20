@@ -106,7 +106,8 @@
 .g-finals__draw > .g-seg { display: none; }
 .g-finals__tree {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   gap: calc(2 * var(--elbow));
 }
 .g-finals__stage {
@@ -156,7 +157,7 @@
 }
 .g-finals__node[data-decided]::after { border-color: var(--crest-gold); }
 .g-finals__node[data-filled]::before { border-color: var(--crest-gold); }
-.g-finals__stage[data-stage="Q"] .g-finals__node::before,
+.g-finals__stage:first-child .g-finals__node::before,
 .g-finals__stage[data-stage="F"] .g-finals__node::after { display: none; }
 
 .g-finals__match {
@@ -441,7 +442,7 @@ button.g-finals__card:disabled { cursor: wait; }
   .g-finals__draw .g-seg__item { font-size: 13px; }
   .g-finals__tree {
     position: relative;
-    grid-template-columns: repeat(3, 94%);
+    grid-auto-columns: 94%;
     overflow-x: auto;
     scroll-snap-type: x mandatory;
     overscroll-behavior-x: contain;

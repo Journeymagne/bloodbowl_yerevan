@@ -6,12 +6,7 @@ import { publicSeasonPairing, storedGameResultComplete } from "../api/serializer
 import { seasonTable } from "../../src/data/season-table.mjs";
 import { standingsOrder } from "../../src/domain/league-rules.mjs";
 
-const quarterFinals = [
-  [1, 8],
-  [4, 5],
-  [2, 7],
-  [3, 6],
-];
+import { bracketStages } from "../../src/domain/finals-format.mjs";
 const sameRecord = (a, b) => standingsOrder.every((key) => a[key] === b[key]);
 const ranked = (rows, start = 1) => rows.map((row, i) => ({ ...row, rank: start + i }));
 
@@ -25,27 +20,21 @@ export function bracketResults(matches) {
     const loser = homeWins ? p.away_entry_id : p.home_entry_id;
     winners.set(p.finals_slot, winner);
     if (p.finals_slot === "F") winners.set("silver", loser);
-    else drops.set(loser, p.finals_slot.startsWith("Q") ? "QF" : "SF");
+    else drops.set(loser, p.finals_slot[0] + "F");
   }
   return { winners, drops };
 }
 
-function playoff(number, entries, winners) {
-  if (number === 1)
-    return quarterFinals.map(([a, b], i) => ({
-      slot: "Q" + (i + 1),
-      home: entries[a - 1].id,
-      away: entries[b - 1].id,
-    }));
-  if (number === 2)
-    return [
-      { slot: "S1", home: winners.get("Q1"), away: winners.get("Q2") },
-      { slot: "S2", home: winners.get("Q3"), away: winners.get("Q4") },
-    ];
-  return number === 3 ? [{ slot: "F", home: winners.get("S1"), away: winners.get("S2") }] : [];
+function playoff(number, entries, winners, size) {
+  const stage = bracketStages(size)[number - 1];
+  const team = from => typeof from === "number" ? entries[from - 1].id : winners.get(from);
+  return stage ? stage.slots.map(slot => {
+    const [home, away] = stage.sources[slot].map(team);
+    return { slot, home, away };
+  }) : [];
 }
 
-export function standings(entries, matches, bronzeId) {
+export function standings(entries, matches, bronzeId, size = 8) {
   const { winners, drops } = bracketResults(matches);
   const byId = new Map(entries.map((entry) => [entry.id, entry]));
   const table = computeSeasonStandings(entries, matches, { includeContacts: false });
@@ -63,7 +52,7 @@ export function standings(entries, matches, bronzeId) {
     droppedFrom: drops.get(row.entryId) ?? null,
     byes: table[row.rank - 1].byes,
   }));
-  const qualified = records.filter((row) => !row.withdrawn && (row.seed > 8 || drops.has(row.entryId)));
+  const qualified = records.filter((row) => !row.withdrawn && (row.seed > size || drops.has(row.entryId)));
   const ties = qualified.filter((row) => sameRecord(row, qualified[0])).map((row) => row.entryId);
   if (bronzeId && ties.includes(bronzeId)) qualified.unshift(...qualified.splice(ties.indexOf(bronzeId), 1));
   const podium = winners.has("F")
@@ -96,9 +85,9 @@ function swissPairs(swiss, opponents) {
   return best;
 }
 
-export function drawRound(number, entries, matches) {
-  const { swiss, winners } = standings(entries, matches);
-  const upper = playoff(number, entries, winners);
+export function drawRound(number, entries, matches, size = 8) {
+  const { swiss, winners } = standings(entries, matches, null, size);
+  const upper = playoff(number, entries, winners, size);
   const { opponents } = previousOpponentMap(entries, matches);
   const { pairs, rematches, bye } = swissPairs(swiss, opponents);
   const fixtures = [...upper, ...pairs.map(([a, b]) => ({ home: a.id, away: b.id }))];

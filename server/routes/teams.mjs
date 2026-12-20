@@ -6,16 +6,18 @@
  * which is where the league's rules are enforced at the boundary, and
  * writeSavedTeam, which is where a stale write is refused.
  */
+import { isDeepStrictEqual } from "node:util";
+import { validAdminEdit } from "../../src/domain/roster/admin-edit.mjs";
 import { pool } from "../db/pool.mjs";
 import { httpError, readJson, sendJson } from "../http/responses.mjs";
 import { errorPayload } from "../http/errors.mjs";
 import { currentUser } from "../auth/session.mjs";
-import { publicSavedTeam, publicSavedTeamSummary, serializeRosterForStorage } from "../api/serializers.mjs";
+import { publicSavedTeamSummary, serializeRosterForStorage } from "../api/serializers.mjs";
 import { blockingViolations, checkRoster, normalizeDraft, rosterRefusal, teamBySlug } from "../domain/roster.mjs";
 import { MAX_SPP_EDIT_STEPS, VALIDATION_CODES } from "../../src/domain/roster/validate.mjs";
 import { classifyTreasuryChange } from "../../src/domain/roster/ledger.mjs";
 import { stageViolations } from "../../src/domain/roster/stage.mjs";
-import { SAVED_TEAM_COLUMNS, hasSeasonHistory, hasFriendlyGames, readPublicTeam } from "../api/team-queries.mjs";
+import { coachTeam, COACH_TEAM_COLUMNS, hasSeasonHistory, hasFriendlyGames, readPublicTeam } from "../api/team-queries.mjs";
 import { writeLedgerEntries } from "../api/team-ledger.mjs";
 import { refuseSiteRolls, settleRosterRolls } from "../api/dice-rolls.mjs";
 import { UUID_SOURCE } from "../api/team-access.mjs";
@@ -32,6 +34,16 @@ function send(response, status, payload) {
   return true;
 }
 
+// Keep the commissioner-set cost and skills intact across coach saves and contract renewals.
+function protectAdminEdits(before, after) {
+  const current = new Map((before.players ?? []).filter(Boolean).map(p => [String(p.id), p]));
+  for (const player of after.players) {
+    const previous = current.get(String(player.id));
+    if (!isDeepStrictEqual(previous?.adminEdit, player.adminEdit)
+      || (player.adminEdit && Number(previous.rowIndex) !== Number(player.rowIndex))) throw httpError(403, "ADMIN_REQUIRED");
+  }
+}
+
 /** The same, for a refusal the client can translate. */
 function sendError(response, status, code, params) {
   return send(response, status, errorPayload(code, params));
@@ -46,16 +58,17 @@ export async function handleTeamRoutes(request, response, url) {
     const user = await currentUser(request);
     if (!user) return sendError(response, 401, "NOT_AUTHORIZED");
     const result = await pool.query(
-      `SELECT ${SAVED_TEAM_COLUMNS} FROM saved_teams WHERE user_id = $1 ORDER BY updated_at DESC`,
+      `SELECT ${COACH_TEAM_COLUMNS} FROM saved_teams WHERE user_id = $1 ORDER BY updated_at DESC`,
       [user.id],
     );
-    return send(response, 200, { teams: result.rows.map(publicSavedTeam) });
+    return send(response, 200, { teams: result.rows.map(coachTeam) });
   }
 
   if (url.pathname === "/api/teams" && request.method === "POST") {
     const user = await currentUser(request);
     if (!user) return sendError(response, 401, "NOT_AUTHORIZED");
     const { name, baseTeamSlug, logoData, roster } = await readTeamBody(request);
+    protectAdminEdits({}, roster);
     refuseSiteRolls(roster);
     // Born in `draft` (stage 12, decision 26): the build goes on on the team's pages, Start Re-rolls included, and an
     // admin moves it to `active`. The create is not held to the stage — what the build bought is the draft's to keep.
@@ -75,11 +88,11 @@ export async function handleTeamRoutes(request, response, url) {
     const user = await currentUser(request);
     if (!user) return sendError(response, 401, "NOT_AUTHORIZED");
     const result = await pool.query(
-      `SELECT ${SAVED_TEAM_COLUMNS} FROM saved_teams WHERE id = $1 AND user_id = $2`,
+      `SELECT ${COACH_TEAM_COLUMNS} FROM saved_teams WHERE id = $1 AND user_id = $2`,
       [teamMatch[1], user.id],
     );
     if (!result.rows[0]) return sendError(response, 404, "TEAM_NOT_FOUND");
-    return send(response, 200, { team: publicSavedTeam(result.rows[0]) });
+    return send(response, 200, { team: coachTeam(result.rows[0]) });
   }
 
   if (teamMatch && request.method === "PATCH") {
@@ -183,6 +196,7 @@ export async function writeSavedTeam({ teamId, ownerId, name, baseTeamSlug, logo
     }
     if (!actor.admin) await refuseWhilePlaying(client, teamId);
     const before = normalizeDraft(locked.roster);
+    if (!actor.admin) protectAdminEdits(before, roster);
     if (!actor.admin) refuseLockedPurchases(before, roster, locked.stage);
     const edits = sppEditsWithin(before, roster);
     await settleRosterRolls(client, { teamId, race: teamBySlug(baseTeamSlug), raceBefore: teamBySlug(locked.base_team_slug), before, after: roster });
@@ -242,6 +256,9 @@ export async function readTeamBody(request) {
   if (!baseTeamSlug) throw httpError(400, "BASE_TEAM_REQUIRED");
   if (logoData && Buffer.byteLength(logoData, "utf8") > 2_900_000) throw httpError(400, "LOGO_TOO_LARGE");
 
+  if (Array.isArray(body.roster?.players) && body.roster.players.some(p => p?.adminEdit !== undefined && !validAdminEdit(p.adminEdit))) {
+    throw httpError(400, "FIELD_INVALID", { field: "adminEdit" });
+  }
   const { violations, roster } = checkRoster(baseTeamSlug, body.roster ?? {});
   const blocking = blockingViolations(violations);
   if (blocking.length) throw rosterRefusal(blocking);

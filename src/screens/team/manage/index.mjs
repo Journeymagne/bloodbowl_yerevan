@@ -32,6 +32,7 @@ import { renderCallout } from "../../../ui/callout.mjs";
 import { renderPageHead } from "../../../ui/page-head.mjs";
 import { renderStatusChip } from "../../../ui/status-chip.mjs";
 import { loadSeason } from "../../season/season-data.mjs";
+import { seasonHoldMarkup } from "../season-hold.mjs";
 import { onSaveState, saveState } from "../roster/save.mjs";
 import { isPhone, onPhoneChange } from "../roster/screen.mjs";
 import { wireFixSheet } from "./fix-sheet.mjs";
@@ -76,7 +77,7 @@ export function manageModel({ team, race, seasonData, games, ledger, expanded = 
     worth: teamValue(team, race),
     phase: phaseOf(team, seasonData),
     lock,
-    rows: resourceRows({ race, roster, stage: team.stage, locked: lock?.kind === "live" }),
+    rows: resourceRows({ race, roster, stage: team.stage, locked: team.heldSeasonId ? "season" : lock?.kind === "live" }),
     ledger,
     games: list,
     expanded,
@@ -113,8 +114,9 @@ function lockCallout(lock, gamesUnknown) {
 /** @param {ReturnType<typeof manageModel>} model */
 export function manageMarkup(model) {
   const live = model.lock?.kind === "live";
+  const hold = seasonHoldMarkup(model.team);
   // The phone's settings screen says a match on and a preparation in the settings' words, and the games not read as here (L4).
-  if (model.phone && model.screen === "settings") return settingsScreenMarkup(model, { noticeHtml: live ? "" : unknownCallout(model.gamesUnknown) });
+  if (model.phone && model.screen === "settings") return settingsScreenMarkup(model, { noticeHtml: hold || (live ? "" : unknownCallout(model.gamesUnknown)) });
   const head = renderPageHead({
     title: t("treasury.title"),
     sub: t("treasury.tv", { value: formatMoney(model.worth) }),
@@ -126,10 +128,10 @@ export function manageMarkup(model) {
   // Across 900px these blocks change parents, which a patch does not follow: the keys of their buttons (the correction,
   // the resources' counters and switches, the history's) let the focus find them in their new place.
   const safe = safeMarkup({ safe: model.safe, entries: model.ledger.entries, heading: model.phone ? "h2" : "h3" });
-  const fix = shutOpener("g-manage__fix g-link-btn", `data-key="manage-fix" data-treasury-fix="${escapeHtml(model.teamId)}"`, t("treasury.fix.open"), live);
+  const fix = hold ? "" : shutOpener("g-manage__fix g-link-btn", `data-key="manage-fix" data-treasury-fix="${escapeHtml(model.teamId)}"`, t("treasury.fix.open"), live);
   const resources = resourcesMarkup({ rows: model.rows, busy: model.busy });
   const history = historyMarkup({ ledger: model.ledger, games: model.games, expanded: model.expanded });
-  const page = `<div class="g-manage" data-screen="team-manage">${head}${lockCallout(model.lock, model.gamesUnknown)}`;
+  const page = `<div class="g-manage" data-screen="team-manage">${head}${hold || lockCallout(model.lock, model.gamesUnknown)}`;
   if (model.phone) {
     return `${page}${treasuryCardMarkup(model, live)}<div class="g-manage__cols" data-key="manage-cols">`
       + `<div class="g-manage__side">${safe}${fix}</div>${resources}${history}</div>${settingsEntryMarkup(model.teamId)}</div>`;

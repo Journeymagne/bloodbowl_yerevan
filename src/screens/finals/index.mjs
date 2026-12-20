@@ -26,9 +26,10 @@ function navigation(visit) {
   const options = archive.map((entry) => `<option value="${escapeHtml(entry.id)}"${id === entry.id ? " selected" : ""}>${escapeHtml(entry.name)}</option>`);
   const selector = archive.length ? `<select data-archive aria-label="${escapeHtml(t("finals.archive"))}">`
     + `<option value="">${escapeHtml(t("finals.current"))}</option>${options.join("")}</select>` : "";
+  const seasons = renderButton({ label: t("wrap.title"), href: "#/seasons" });
   const link = isAdminViewer() ? renderButton({ label: t(admin ? "finals.public" : "finals.manage"), href: url(id, !admin) }) : "";
   const refresh = renderButton({ label: t(visit.error ? "administration.again" : "common.refresh"), data: { finalsReload: "" }, busy: visit.busy === "read" });
-  return `<div class="g-finals__actions">${selector}${link}${refresh}</div>`;
+  return `<div class="g-finals__actions">${selector}${seasons}${link}${refresh}</div>`;
 }
 
 function content(visit) {
@@ -37,8 +38,12 @@ function content(visit) {
   const { finals } = data;
   const log = admin ? auditMarkup(data.audit, visit.auditOpen) : "";
   if (!finals) {
+    if (data.season?.playoffPlaces === null) return renderCallout({
+      title: t("format.none"), sub: t("format.standings"),
+      href: admin ? "#/seasons/" + data.season.id : "#/season",
+    });
     if (admin && data.season) return log + attendanceMarkup(data, visit);
-    return renderCallout({ title: t(data.season ? "finals.empty" : "finals.noSeason"), sub: t("finals.format") });
+    return renderCallout({ title: t(data.season ? "finals.empty" : "finals.noSeason"), sub: t("finals.format", { size: data.season?.playoffPlaces ?? 8 }) });
   }
   const completed = finals.status === "completed";
   const podium = podiumMarkup(finals);
@@ -81,7 +86,7 @@ function accept(visit, data) {
     const finals = data.finals;
     data = { ...data, finals: finals.status === "draft" ? null : { ...finals, rounds: finals.rounds.filter((r) => r.status !== "draft") } };
   }
-  Object.assign(visit, { data, limit: data.finals?.swissRounds ?? 3, round: null, stage: "", sheet: null,
+  Object.assign(visit, { data, limit: data.finals?.swissRounds ?? data.season?.finalsRounds ?? 3, round: null, stage: "", sheet: null,
     withdraw: "", bronze: "", swapEntry: "", lastSwap: null, swapUndone: false, late: "", restore: "", selected: new Set() });
 }
 

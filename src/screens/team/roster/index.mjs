@@ -55,6 +55,7 @@ import { sheetIdOf } from "./sheets.mjs";
 import { PHONE, gamesKnown, isPhone, linesOf, lockOf, modeOf, outsideOf, patchVisit, putBack, reading, screenOf, unsureOf } from "./screen.mjs";
 import { listAhead, wireStrip } from "./strip.mjs";
 import { wireAsideFit } from "./aside-fit.mjs";
+import { wireGraduation } from "./graduation.mjs";
 import { careerLineOf, rosterMarkup } from "./view.mjs";
 import { askCareer } from "./career.mjs";
 import { playerPageMarkup } from "./profile.mjs";
@@ -144,9 +145,9 @@ function phaseKeyOf(teamId) {
  * away, and one made after has it once. A read of the records ends what `EVENT_SIDE_LOCKED` said. The fallen are the
  * read's, or the visit's own where the team comes without them.
  */
-function holdTeam(saving, { team, events, fallen, admin }, draft, since) {
+function holdTeam(saving, { team, events, fallen, admin, closing }, draft, since) {
   const { visit } = saving;
-  Object.assign(visit, { team, events: withHeard(visit, events, since), fallen: fallen ?? visit.fallen, admin: admin ?? visit.admin, draft, sideLocked: "", stale: false, unsure: false });
+  Object.assign(visit, { team, closing, events: withHeard(visit, events, since), fallen: fallen ?? visit.fallen, admin: admin ?? visit.admin, draft, sideLocked: "", stale: false, unsure: false });
   visit.saveOff?.();
   visit.saveOff = onSaveState(team.id, (now) => heardSave(saving, now));
 }
@@ -423,7 +424,7 @@ function pressHandlers({ read, ...saving }) {
     const mode = modeOf(teamId);
     const save = saveState(teamId);
     const { race, draft, lines, fallen } = linesOf(visit, mode);
-    return { mode, outside: outsideOf(memory, mode), lines, fallen, lock: lockOf(teamId, save, visit, mode), save, sideLocked: visit.sideLocked, unsure: unsureOf(visit), race, draft, admin: adminOf(teamId) };
+    return { mode, closing: visit.closing, outside: outsideOf(memory, mode), lines, fallen, lock: lockOf(teamId, save, visit, mode), save, sideLocked: visit.sideLocked, unsure: unsureOf(visit), race, draft, admin: adminOf(teamId) };
   };
   const marks = {
     now, refused: () => retakeRefused(saving), hold: (answer) => holdAnswer(saving, answer),
@@ -565,15 +566,14 @@ export async function renderTeamRoster(teamId, { playerId = "", admin = null } =
   // The drill into the profile and back keeps the session's SPP count; any other visit starts it again (07a, decision 11).
   let back = takeWayBack(memory, Boolean(playerId));
   if (back === null) memory.baseline.clear();
-  // The desk panel sticks only while the whole of it fits the window (aside-fit.mjs).
   const fitter = wireAsideFit(view);
   visit.fit = fitter.fit;
   offs.push(
     fitter.release,
     () => visit.saveOff?.(),
+    wireGraduation(view, saving),
     wireRoster(view, pressHandlers({ ...saving, read })),
     wireRosterOrder(view, saving),
-    // The admin's card of the team's name and logo (stage 12): on a coach's visit there is none to hear.
     wireIdentity(view, saving),
     onGamesChange(() => {
       followMatch(saving);

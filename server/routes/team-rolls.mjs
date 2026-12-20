@@ -60,6 +60,7 @@ async function rollForOwner(request, response, teamId, playerId) {
   const row = await withTransaction(async (client) => {
     const team = await teamForUser(client, teamId, user, { lock: true });
     await refuseWhilePlaying(client, team.id);
+    if ((await client.query("SELECT club_held($1) AS held",[team.id])).rows[0].held) throw httpError(409,"SEASON_LOCKED");
     return rollForPlayer(client, { teamRow: team, playerId, purpose, category, userId: user.id });
   });
   sendJson(response, 200, { roll: publicRoll(row) });

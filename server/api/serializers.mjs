@@ -154,7 +154,9 @@ export function publicSeason(row) {
     name: row.name,
     status: row.status,
     currentRound: row.current_round,
-    // How many places of the table go on to the playoff (stage 12, 017): the admin's setting, null for no zone.
+    regularRounds: row.regular_rounds ?? null,
+    finalsRounds: row.finals_rounds ?? 3,
+    lateRegistration: row.late_registration ?? true,
     playoffPlaces: row.playoff_places ?? null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,

@@ -56,6 +56,7 @@ const OWNERS = {
   preMatch: ["matches", "season"],
   postMatch: ["matches", "season"],
   season: ["table", "season"],
+  seasons: ["finals", "finals"],
   finals: ["finals", "finals"],
   adminFinals: ["settings", "administration"],
   coach: ["table", "season"],

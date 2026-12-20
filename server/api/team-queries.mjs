@@ -27,6 +27,14 @@ export const SAVED_TEAM_COLUMNS = `
   ) AS in_active_season
 `;
 
+// season_single_hold allows at most one unfinished club per team.
+export const COACH_TEAM_COLUMNS = `${SAVED_TEAM_COLUMNS},
+  (SELECT jsonb_build_object('heldSeasonId',season_id,'heldPhase',phase) FROM season_clubs WHERE team_id = saved_teams.id AND phase NOT IN ('done','withdrawn')) AS season_hold`;
+
+export function coachTeam(row) {
+  return { ...publicSavedTeam(row), ...row.season_hold };
+}
+
 /**
  * One team as every answer about a team gives it: `publicSavedTeam` of `SAVED_TEAM_COLUMNS`, the
  * shape `GET /api/teams/:id` has, `inActiveSeason` included. On the client of a transaction that has

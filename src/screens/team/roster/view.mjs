@@ -59,6 +59,7 @@ import { injurySheetMarkup, skillSheetMarkup } from "./sheets.mjs";
 import { stripMarkup } from "./strip.mjs";
 import { rosterHref } from "./source.mjs";
 import { identityMarkup } from "./admin-identity.mjs";
+import { graduationNotice } from "./graduation.mjs";
 import { adminBlockMarkup, adminSheetMarkup } from "./admin-block.mjs";
 import { crumbsMarkup } from "../../admin/frame.mjs";
 
@@ -269,7 +270,8 @@ function unsureMarkup({ mode, unsure }) {
 function noticesMarkup(screen) {
   const kind = screen.mode.kind;
   const notices = `${kind === "prep" ? prepMarkup(screen) : kind === "match" ? matchMarkup(screen) : ""}${unsureMarkup(screen)}${saveNoticeMarkup(screen)}`;
-  return notices ? `<div class="g-roster__notices">${notices}</div>` : "";
+  const banners = graduationNotice(screen) + notices;
+  return banners ? `<div class="g-roster__notices">${banners}</div>` : "";
 }
 
 /**
@@ -378,8 +380,8 @@ function layoutMarkup(screen) {
   const found = screen.phone ? "" : foundMarkup(query, active.length + skipping.length + fallen.length);
   const caption = active.length || skipping.length || fallen.length ? captionMarkup(screen) : "";
   // The admin's visit has no strip of the coach's (stage 12): the admin's own block stands over the roster, across its width.
-  const block = screen.admin ? adminBlockMarkup(screen, identityMarkup(screen)) : "";
-  const main = `${found}${gone}${noticesMarkup(screen)}${screen.admin ? "" : stripMarkup(team)}<div class="g-roster__sections">${sections.join("")}</div>${caption}`;
+  const block = screen.admin && !screen.team?.heldSeasonId ? adminBlockMarkup(screen, identityMarkup(screen)) : "";
+  const main = `${found}${gone}${noticesMarkup(screen)}${screen.admin || screen.closing ? "" : stripMarkup(team)}<div class="g-roster__sections">${sections.join("")}</div>${caption}`;
   return `${block}<div class="g-roster__layout"><div class="g-roster__main">${main}</div>${aside}</div>`;
 }
 

@@ -38,6 +38,7 @@ import { storedPlayerId } from "../../../domain/roster/players.mjs";
 import { normalizeDraft } from "../../../domain/roster/schema.mjs";
 import { renderButton } from "../../../ui/button.mjs";
 import { renderCallout } from "../../../ui/callout.mjs";
+import { seasonHoldMarkup } from "../season-hold.mjs";
 import { renderPlayerBadge } from "../../../ui/number-badge.mjs";
 import { classNames } from "../../../ui/markup.mjs";
 import { renderPageHead } from "../../../ui/page-head.mjs";
@@ -126,7 +127,7 @@ function nowOf({ teamId, playerId, visit }) {
   const lines = race ? rosterLines({ draft: normalizeDraft(team.roster ?? {}), race, skillGroups: state.data?.skillGroups ?? null }) : [];
   const fallen = fallenLines({ fallen: visit.fallen, race, rosterIds: lines.map(({ id }) => id) });
   const save = saveState(teamId);
-  const held = heldBy(teamId, visit);
+  const held = team?.heldSeasonId ? t("graduation.held") : heldBy(teamId, visit);
   const waits = !held && rosterWaits(save);
   return {
     mode: modeOf(teamId), save, lock: held || (waits ? t("teamRoster.fallen.waitRoster") : ""), waits, team, race, lines, fallen,
@@ -144,6 +145,7 @@ const rosterLinkMarkup = (teamId) => `<a class="${ROSTER_LINK}" href="${escapeHt
  * does not undo, nor in a match, whose own words say why.
  */
 function noticeMarkup(now, teamId) {
+  if (now.team?.heldSeasonId) return seasonHoldMarkup(now.team);
   if (!undoable(now.line) || now.mode.kind === "match") return "";
   if (state.games.error && !state.games.loading) {
     return renderCallout({ tone: "danger", title: state.games.error, actionHtml: renderButton({ label: t("teamRoster.readAgain"), data: { playerGames: true } }) });

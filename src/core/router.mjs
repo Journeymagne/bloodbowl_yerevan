@@ -35,6 +35,7 @@ import { renderRef } from "../screens/ref/index.mjs";
 import { renderRefSection } from "../screens/ref/list.mjs";
 import { renderTeams } from "../screens/teams/index.mjs";
 import { renderNewTeam } from "../screens/teams/new.mjs";
+import { renderSeasons } from "../screens/seasons/index.mjs";
 import { renderFinals } from "../screens/finals/index.mjs";
 import { renderSeasonRoute } from "../screens/season/league.mjs";
 import { renderTeamChallenges } from "../screens/matches/challenges.mjs";
@@ -87,6 +88,7 @@ const screens = {
   game: ({ gameId }) => renderGame(gameId),
   preMatch: ({ gameId, step }) => renderPreMatch(gameId, step),
   postMatch: ({ gameId, step }) => renderPostMatch(gameId, step),
+  seasons: renderSeasons,
   finals: ({ id }) => renderFinals(id),
   adminFinals: ({ id }) => renderFinals(id,true),
   season: ({ tab }) => renderSeasonRoute(tab),

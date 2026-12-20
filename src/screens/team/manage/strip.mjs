@@ -70,7 +70,7 @@ export function shutOpener(className, data, label, live) {
 /** The phone's treasury card of the team page: the sum, the team's value, and «+ Add» / «− Take», which open the strip's sheet. */
 export function treasuryCardMarkup(model, live) {
   const id = escapeHtml(model.teamId);
-  const money = (sign, className, label) => shutOpener(className, `data-treasury-money="${id}" data-treasury-sign="${sign}"`, label, live);
+  const money = (sign, className, label) => model.team?.heldSeasonId ? "" : shutOpener(className, `data-treasury-money="${id}" data-treasury-sign="${sign}"`, label, live);
   return `<section class="g-manage__card" aria-labelledby="manage-card-title"><div class="g-manage__card-text">`
     + `<h2 class="g-manage__card-title" id="manage-card-title">${escapeHtml(t("roster.treasuryTitle"))}</h2>`
     + `<span class="g-manage__card-sum">${escapeHtml(formatMoney(model.treasury))}</span>`
@@ -81,7 +81,7 @@ export function treasuryCardMarkup(model, live) {
 /** The desk's «Treasury» card of the team page; `after` is what index.mjs puts under the sum (the safe, the correction). */
 export function treasuryBlockMarkup(model, live, after = "") {
   const shut = live ? ` aria-disabled="true" title="${escapeHtml(t("treasury.lockedLive"))}"` : "";
-  const edit = `<button type="button" class="g-resource__btn" data-treasury-money="${escapeHtml(model.teamId)}" data-treasury-sign="1" aria-haspopup="dialog"`
+  const edit = model.team?.heldSeasonId ? "" : `<button type="button" class="g-resource__btn" data-treasury-money="${escapeHtml(model.teamId)}" data-treasury-sign="1" aria-haspopup="dialog"`
     + ` aria-label="${escapeHtml(t("treasury.edit"))}"${shut}>${icon("pencil", 18)}</button>`;
   const title = escapeHtml(t("roster.treasuryTitle"));
   return `<section class="g-manage__treasury" data-key="manage-treasury" aria-labelledby="manage-treasury-title">`

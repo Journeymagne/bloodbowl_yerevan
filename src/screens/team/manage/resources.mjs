@@ -26,6 +26,7 @@ const REROLLS = ["startingRerolls", "teamRerolls"];
 
 /** Why a row is closed, by the model's `lock`. Literal keys but the stage's, which the dictionary test walks. */
 const LOCK_TEXT = {
+  season: () => t("graduation.held"),
   live: () => t("treasury.lockedLive"),
   stage: (row) => t(`treasury.lock.${row.key}`),
   fans: () => t("treasury.lock.dedicatedFans"),
@@ -152,6 +153,7 @@ function saveOnItsWay() {
 async function step(teamId, key, delta) {
   const team = teamOf(teamId);
   if (!team) return notTaken(t("error.TEAM_NOT_FOUND"));
+  if (team.heldSeasonId) return notTaken(t("graduation.held"));
   if (isWriting(teamId)) return saveOnItsWay();
   const taken = stepResource({ race: raceTeamOf(team.baseTeamSlug), roster: team.roster ?? {}, stage: team.stage, key, delta, locked: isLive(teamId) });
   if (taken.refused) return notTaken(refusedWords(taken.refused, delta));

@@ -344,15 +344,16 @@
 .g-adminentries { gap: var(--space-6); }
 .g-adminentries__playoff { gap: var(--space-10); }
 
-/* The places and «Save» beside them: a number's field, not the card's width; the rule under them takes the card's. */
 .g-adminentries__places {
+  display: grid;
+  gap: var(--space-14);
   box-sizing: border-box;
   margin: 0;
   padding: 0;
   border: 0;
   background: none;
 }
-.g-adminentries__places .g-field__control { max-width: 360px; }
+.g-adminentries__places button { justify-self: start; }
 
 .g-adminentries__list {
   display: flex;
@@ -512,7 +513,7 @@ a.g-adminentries__team:hover {
     margin: calc(0.65em - var(--size-touch) / 2) 0;
     padding: calc(var(--size-touch) / 2 - 0.65em) 0;
   }
-  .g-adminentries__places .g-field__control { max-width: none; }
+  .g-adminentries__places button { justify-self: stretch; }
 }
 
 /* ---- A desk (DeskAdminSeason.html) ---- */

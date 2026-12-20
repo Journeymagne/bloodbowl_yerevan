@@ -23,6 +23,7 @@
 import { escapeHtml } from "../../core/dom.mjs";
 import { t } from "../../core/i18n.mjs";
 import { TECHNICAL_REASONS } from "../../domain/league-rules.mjs";
+import { renderButton } from "../../ui/button.mjs";
 import { classNames, dataAttributes } from "../../ui/markup.mjs";
 
 /** What a pair of a round can be at: decided, a score sent, nothing yet, no opponent, kept by its post-match. */
@@ -179,6 +180,7 @@ export function seasonRoundsModel({ seasonData, awaiting = [] }) {
     draft,
     past: rounds.filter((round) => round !== current && round !== draft),
     awaiting: awaiting.map(awaitingLine),
+    season: seasonData?.season,
     canGenerate: generateRefusal(current, draft, inBuild),
     canStart: buildsRefusal(drafted),
     // While a draft round stands, it is the round a generation would make once it is gone.
@@ -257,7 +259,18 @@ function awaitingMarkup(lines, failure) {
 }
 
 /** The next round's generation: open, or closed with why (the round's pairs left, a draft round to start or delete first). */
+function atLimit(model) {
+  const s = model.season;
+  return s?.closing || s?.finalsStatus || (s?.regularRounds && model.nextNumber > s.regularRounds);
+}
+
 function generateButton(model, busy) {
+  if (atLimit(model)) {
+    const s = model.season;
+    const close = !s.playoffPlaces || s.closing || s.finalsStatus === "completed";
+    return renderButton({ kind: "primary", label: t(close ? "wrap.manage" : "finals.manage"),
+      href: close ? "#/seasons/" + s.id : "#/administration/finals" });
+  }
   return actionMarkup({ label: t("adminSeason.generate", { round: model.nextNumber }), kind: "go", closed: model.canGenerate,
     busy: busy === "generate", data: { seasonGenerate: "" } });
 }
@@ -265,12 +278,13 @@ function generateButton(model, busy) {
 /** The round under way (DeskAdminSeason.html): «Round 7 · on», «+ Pair by hand», the generation and its rule, the pairs. */
 function currentMarkup(model, busy) {
   const round = model.current;
-  const actions = actionMarkup({ label: t("adminSeason.addPair"), busy: busy === `pair:${round.id}`, data: { seasonAddPair: round.id } })
-    + generateButton(model, busy);
+  const locked = model.season?.closing || model.season?.finalsStatus;
+  const add = locked ? "" : actionMarkup({ label: t("adminSeason.addPair"), busy: busy === `pair:${round.id}`, data: { seasonAddPair: round.id } });
+  const actions = add + generateButton(model, busy);
   const left = round.lines.filter((line) => line.home && line.away && !line.scored).length;
-  const note = [t("adminSeason.generateNote", { round: round.number }), left ? t("adminSeason.leftNote", { count: left }) : "", t("adminSeason.swissNote")]
+  const note = locked ? t("format.frozen") : atLimit(model) ? t("format.last") : [t("adminSeason.generateNote", { round: round.number }), left ? t("adminSeason.leftNote", { count: left }) : "", t("adminSeason.swissNote")]
     .filter(Boolean).join(" ");
-  return `<section class="g-admin__card g-adminseason__round">${headMarkup(t("adminSeason.roundOn", { round: round.number }), actions)}`
+  return `<section class="g-admin__card g-adminseason__round">${headMarkup(model.season?.regularRounds ? t("finals.progress", {round:round.number,total:model.season.regularRounds}) : t("adminSeason.roundOn", { round: round.number }), actions)}`
     + `<p class="g-admin__note">${escapeHtml(note)}</p>${tableMarkup(round, t("adminSeason.roundN", { round: round.number }))}</section>`;
 }
 
@@ -286,6 +300,7 @@ function draftMarkup(model, busy) {
 
 /** No round on and none drafted: the next one to generate, or an empty one to fill by hand. */
 function nextMarkup(model, busy) {
+  if (atLimit(model)) return headMarkup(t("format.last"),generateButton(model,busy));
   const title = model.nextNumber === 1 ? t("adminSeason.noRounds") : t("adminSeason.roundN", { round: model.nextNumber });
   const actions = generateButton(model, busy)
     + actionMarkup({ label: t("adminSeason.emptyRound"), busy: busy === "empty", data: { seasonEmptyRound: "" } });

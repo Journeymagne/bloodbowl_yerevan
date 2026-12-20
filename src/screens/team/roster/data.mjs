@@ -13,6 +13,7 @@
 import { apiRequest } from "../../../core/api-client.mjs";
 import { refusalText } from "../../../core/api.mjs";
 import { t } from "../../../core/i18n.mjs";
+import { readClosing } from "./graduation.mjs";
 import { readFallen } from "./fallen.mjs";
 import { adminOf, teamReadPath } from "./source.mjs";
 
@@ -64,5 +65,7 @@ export async function readSnapshot(teamId) {
   const [roster, dead] = await Promise.all([readRoster(teamId), readFallen(teamId)]);
   if (roster.error) return { error: roster.error };
   if (dead.error) return { error: dead.error };
-  return { team: roster.team, events: roster.events, fallen: dead.fallen, ...(roster.admin ? { admin: roster.admin } : {}) };
+  const closing = ["grading", "ready"].includes(roster.team.heldPhase) ? await readClosing(roster.team) : {};
+  if (closing.error) return closing;
+  return { ...closing, team: roster.team, events: roster.events, fallen: dead.fallen, ...(roster.admin ? { admin: roster.admin } : {}) };
 }

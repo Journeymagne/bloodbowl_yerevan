@@ -1,0 +1,64 @@
+.wrap-body, .wrap-block, .wrap-body form, .wrap-grid {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  align-items: end;
+}
+.wrap-body {
+  margin: 0 auto;
+  max-width: 960px;
+  padding: 18px clamp(12px, 3vw, 28px) 48px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.wrap-body :is(h2, p) { margin: 0; }
+.wrap-body h2 { font: 600 26px/1.1 var(--font-display); }
+.wrap-body p { color: var(--muted); font-size: 15px; line-height: 1.5; }
+.wrap-block {
+  padding: clamp(12px, 2vw, 24px);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+.wrap-row, .wrap-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  justify-content: space-between;
+}
+.wrap-row { padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.wrap-row div { min-width: 0; flex: 1 1 180px; }
+.wrap-row small { display: block; margin-top: 4px; color: var(--muted); }
+.wrap-body summary { cursor: pointer; color: var(--accent-text); padding-block: 12px; }
+.wrap-body details p { margin-bottom: 12px; }
+.wrap-body form { grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); }
+.wrap-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 120px), 1fr)); grid-column: 1 / -1; }
+.wrap-body form label { min-width: 0; font-size: 14px; }
+.season-format {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: var(--space-14);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 205px), 1fr));
+  align-items: end;
+}
+.season-format > :first-child, .season-format small, .season-format__late { grid-column: 1 / -1; }
+.season-format label { font-size: 14px; min-width: 0; }
+.season-format small { color: var(--muted); }
+.season-format__late { display: flex; gap: var(--space-8); align-items: center; min-height: 44px; }
+.season-format__late input { width: 18px; height: 18px; flex: none; }
+.season-format :disabled { opacity: .6; }
+.season-format :is(select, input[type="number"]),
+.wrap-body form :is(select, input[type="number"]) {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  margin-top: 6px;
+  padding: 8px;
+  font: inherit;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+}

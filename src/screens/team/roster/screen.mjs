@@ -70,6 +70,7 @@ export const reading = (visit) => visit.answered !== visit.reads;
  * (stage 12, admin-block.mjs: the same reason); another device's save to settle.
  */
 export function lockOf(teamId, save, visit, mode) {
+  if (visit.team?.heldSeasonId) return t("graduation.held");
   if (!state.games.loaded || state.games.loading) return t("teamRoster.gamesLoading");
   if (state.games.error) return state.games.error;
   if (reading(visit)) return t(mode.kind === "match" || visit.stale ? "teamRoster.readingRecords" : "teamRoster.gamesLoading");
@@ -91,7 +92,7 @@ export const outsideOf = (memory, mode) => mode.kind === "match" && memory.outsi
  */
 export function linesOf(visit, mode) {
   const race = visit.team ? raceTeamOf(visit.team.baseTeamSlug) : null;
-  const draft = normalizeDraft(visit.draft ?? visit.team?.roster ?? {});
+  const draft = normalizeDraft(visit.closing?.roster ?? visit.draft ?? visit.team?.roster ?? {});
   const lines = race ? rosterLines({ draft, race, events: [...visit.events, ...visit.pending], mode, skillGroups: state.data?.skillGroups ?? null }) : [];
   return { race, draft, lines, fallen: fallenLines({ fallen: visit.fallen, race, rosterIds: lines.map(({ id }) => id) }) };
 }
@@ -118,7 +119,7 @@ export function screenOf(teamId, visit, memory) {
   const fallen = sortLines(dead, memory.sort);
   const save = saveState(teamId);
   // `admin` is the admin's visit (source.mjs), null for the coach's: its sheets offer no roll on the site and undo any death.
-  const where = { mode, outside, lock: lockOf(teamId, save, visit, mode), sideLocked: visit.sideLocked, unsure: unsureOf(visit), save, race, draft, admin: adminOf(teamId) };
+  const where = { mode, outside, closing: visit.closing, lock: lockOf(teamId, save, visit, mode), sideLocked: visit.sideLocked, unsure: unsureOf(visit), save, race, draft, admin: adminOf(teamId) };
   // A sheet whose player has left the screen (read again) closes with him; an injury's, with its match (injury.mjs); a
   // mark's, with a match begun or the mark taken (marks.mjs); the cart, with a match begun (market.mjs); a player's edit and his
   // advancement, with a match begun (player.mjs). A fallen player's chip opens a skill's sheet too.

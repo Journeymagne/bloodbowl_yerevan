@@ -100,6 +100,7 @@ import { normalizeDraft } from "../../domain/roster/schema.mjs";
 import { currentMatch } from "../../shell/current-match.mjs";
 import { renderFoldButton } from "../../ui/button.mjs";
 import { renderCallout } from "../../ui/callout.mjs";
+import { seasonHoldMarkup } from "./season-hold.mjs";
 import { icon as renderIcon } from "../../ui/icons.mjs";
 import { renderKpiGrid } from "../../ui/kpi-tile.mjs";
 import { renderPlayerBadge } from "../../ui/number-badge.mjs";
@@ -230,6 +231,7 @@ export function overviewModel({ team, raceTeam, seasonData, games, gamesError = 
   ];
   return {
     teamId: team.id,
+    heldSeasonId: team.heldSeasonId, heldPhase: team.heldPhase,
     phone,
     seasonLine: seasonLineOf(season),
     draft: team.stage === "draft",
@@ -240,7 +242,7 @@ export function overviewModel({ team, raceTeam, seasonData, games, gamesError = 
     playoffPlaces: playoffPlacesOf(seasonData),
     viewerId,
     board: standing && !gamesError ? boardOf({ team, raceTeam, seasonData, games: list, gamesRead, phone, band, matchEvents, data }) : null,
-    ready: readyPlayers(draft, raceTeam),
+    ready: team.heldSeasonId ? [] : readyPlayers(draft, raceTeam),
     readyAll,
     leaders: teamLeaders(team, raceTeam, events),
     results: recentResults(list, team.id, RECENT_MATCHES).map(resultOf),
@@ -260,6 +262,7 @@ const failedLine = (title) => renderCallout({ tone: "danger", title });
  * (stage 12) or the coach's other team that plays it; or nothing yet.
  */
 function boardSlot(model) {
+  if (model.heldSeasonId) return seasonHoldMarkup({ id: model.teamId, heldSeasonId: model.heldSeasonId, heldPhase: model.heldPhase });
   if (model.board) return bandBoardMarkup(model.board);
   const failures = [];
   if (model.seasonError) failures.push(failedLine(t("teamOverview.seasonFailed", { reason: model.seasonError })));

@@ -164,7 +164,7 @@ test("a guest reads the table and the calendar; no row leads to a coach's page",
     assert.ok(view.querySelector(".g-table__notes").textContent.includes(t("league.clicksGuest")));
     assert.ok(words(".g-league__team").includes("Team t1"));
     await visit("", { phone: true, user: null });
-    assert.deepEqual([...view.querySelectorAll("a")].map(a=>a.getAttribute("href")), ["#/finals"], "only Finals links out on a guest phone");
+    assert.deepEqual([...view.querySelectorAll("a")].map(a=>a.getAttribute("href")), ["#/finals", "#/seasons"], "guests can also read the archive on a phone");
     assert.ok(!view.querySelector(".g-table__notes").textContent.includes(t("league.taps")));
   } finally {
     leave();

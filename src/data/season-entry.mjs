@@ -37,7 +37,7 @@ const entered = (seasonData, teamId) => (seasonData?.entries ?? []).some((entry)
  *   once entered waits for an administrator to move it into the season; one made before stage 12 is in it already
  */
 export function seasonCallFor(teamId, seasonData, myTeams = []) {
-  if (!seasonData) return null;
+  if (!seasonData || seasonData.season?.registrationOpen === false || seasonData.season?.status === "archived" || myTeams.some(team => team.id === teamId && team.heldSeasonId)) return null;
   if (entered(seasonData, teamId)) return null;
   const mine = seasonData.myEntry;
   if (!mine?.team) return { kind: "enter", draft: myTeams.find((team) => team.id === teamId)?.stage === "draft" };

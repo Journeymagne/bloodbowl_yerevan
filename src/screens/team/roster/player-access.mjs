@@ -37,7 +37,7 @@ export function editClosed(line, screen) {
  */
 export function advanceClosed(line, screen, { spp = true } = {}) {
   if (screen.mode.kind === "match") return t("teamRoster.afterPost");
-  if (screen.lock) return screen.lock;
+  if (screen.lock && !(spp && screen.closing?.status === "grading")) return screen.lock;
   if (!line.id) return t("teamPlayer.noId");
   const offers = spp ? line.offers?.offers ?? [] : [];
   if (!offers.length || offers.some(({ refusal }) => !refusal)) return "";
@@ -59,6 +59,8 @@ export const undoClosed = (line, screen) => advanceClosed(line, screen, { spp: f
  */
 export function advanceHintOf(line, screen, { profile = false } = {}) {
   const closed = advanceClosed(line, screen);
+  const roll = screen.closing?.progress.waiting?.find(r => r.playerId === line.id);
+  if (!closed && roll) return t("graduation.pending", { type: roll.purpose === "stat" ? "D8" : roll.params.category });
   const open = (line.offers?.offers ?? []).filter(({ refusal }) => !refusal);
   if (closed || !open.length) return closed;
   return t(profile ? "teamPlayer.cheapest" : "teamRoster.cheapest", { spp: Math.min(...open.map(({ cost }) => cost)) });

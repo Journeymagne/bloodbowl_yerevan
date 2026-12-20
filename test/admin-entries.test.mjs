@@ -23,7 +23,7 @@ globalThis.confirm = (message) => {
 };
 
 const { renderAdminSeason } = await import("../src/screens/admin/season.mjs");
-const { ENTRY_SHEET, entriesModel, placesFrom } = await import("../src/screens/admin/season-entries.mjs");
+const { ENTRY_SHEET, entriesModel } = await import("../src/screens/admin/season-entries.mjs");
 const { startingBudget } = await import("../src/domain/league-rules.mjs");
 const { rememberSessionToken } = await import("../src/core/api-client.mjs");
 const { pendingScreenCleanupCount, releaseCurrentScreen } = await import("../src/core/screen-lifecycle.mjs");
@@ -150,12 +150,6 @@ test("the model: the places, each entry's stage and what a build has spent, the 
   assert.deepEqual(entriesModel(seasonWith({ savedTeams: [] })).candidates, []);
 });
 
-test("the playoff places: a whole number from 1 to 64, or none", () => {
-  for (const [typed, value] of [["4", 4], [" 64 ", 64], ["1", 1], ["", null], ["   ", null]]) assert.deepEqual(placesFrom(typed), { value }, typed);
-  for (const typed of ["0", "65", "70", "два", "2.5", "-1", "4 5", "1e1"]) {
-    assert.deepEqual(placesFrom(typed), { error: "A number from 1 to 64, or empty for no zone" }, typed);
-  }
-});
 
 // ---------------------------------------------------------------------------
 // The entries
@@ -211,44 +205,29 @@ it("a build that holds more than it started with says its treasury; one the bloc
   assert.equal(view.querySelectorAll("[data-entries-activate]").length, 2);
 });
 
-it("the playoff places: a number from 1 to 64 or none", async () => {
+it("season format uses the supported brackets and submits all settings", async () => {
   await visit();
-  assert.equal(words(view.querySelector(".g-adminentries__playoff h2")), "Playoffs");
-  assert.equal(field().value, "4");
-  assert.equal(field().getAttribute("inputmode"), "numeric");
-  assert.equal(words(view.querySelector(`label[for="admin-playoff-places"]`)), "Playoff places");
-  assert.equal(words(view.querySelector("#admin-playoff-places-help")), "The table draws its line after this place. Empty: no zone.");
-
-  // Words before sending: nothing goes.
-  for (const typed of ["0", "70", "два"]) {
-    await savePlaces(typed);
-    assert.equal(words(view.querySelector("#admin-playoff-places-error")), "A number from 1 to 64, or empty for no zone", typed);
-    assert.equal(field().getAttribute("aria-invalid"), "true");
-    assert.ok(document.activeElement === field(), "the field takes the focus back to be corrected");
-  }
-  assert.equal(writes().length, 0);
-  fireEvent(field(), "input");
-  await flush();
-  assert.equal(view.querySelector("#admin-playoff-places-error"), null, "typing again clears the words");
-
+  assert.equal(words(view.querySelector(".g-adminentries__playoff h2")), "Season format");
+  assert.deepEqual([...field().querySelectorAll("option")].map(o=>o.getAttribute("value")),["","4","8","16"]);
+  const format = {name:"Season 1",regularRounds:10,lateRegistration:true,finalsRounds:3};
   // A number: one PATCH however many presses; the answer is the season, put in place as it came.
-  api.reply("PATCH /api/season/admin/settings", 200, seasonWith({ places: 6 }));
+  api.reply("PATCH /api/season/admin/settings", 200, seasonWith({ places: 8 }));
   const gate = api.hold("PATCH /api/season/admin/settings");
-  await savePlaces("6");
+  await savePlaces("8");
   assert.equal(view.querySelector("[data-entries-places-save]").getAttribute("aria-busy"), "true");
   fireEvent(view.querySelector("form[data-entries-places]"), "submit");
   await flush();
   gate.release();
   await flush();
-  assert.deepEqual(writes().map(({ key, body }) => [key, body]), [["PATCH /api/season/admin/settings", { playoffPlaces: 6 }]]);
+  assert.deepEqual(writes().map(({ key, body }) => [key, body]), [["PATCH /api/season/admin/settings", { ...format, playoffPlaces: 8 }]]);
   assert.deepEqual(keys().at(-1), "PATCH /api/season/admin/settings", "the answer is the season: nothing read again");
-  assert.equal(state.season.data.season.playoffPlaces, 6);
-  assert.equal(field().value, "6");
+  assert.equal(state.season.data.season.playoffPlaces, 8);
+  assert.equal(field().value, "8");
 
   // Empty: no zone.
   api.reply("PATCH /api/season/admin/settings", 200, seasonWith({ places: null }));
   await savePlaces("");
-  assert.deepEqual(writes().at(-1).body, { playoffPlaces: null });
+  assert.deepEqual(writes().at(-1).body, { name:format.name, regularRounds:10, lateRegistration:true, playoffPlaces: null });
   assert.equal(field().value, "");
   api.assertAnswered();
 });
@@ -387,7 +366,7 @@ it("a refusal is the server's words; a lost answer reads the season again and se
     api.fail("PATCH /api/season/admin/settings");
     if (enter) field().focus();
     else view.querySelector("[data-entries-places-save]").focus();
-    await savePlaces("6");
+    await savePlaces("8");
     assert.deepEqual(keys(), ["GET /api/season", "PATCH /api/season/admin/settings", "GET /api/season"], "read again, never sent twice");
     assert.equal(words(view.querySelector('.g-adminseason__alert[role="alert"]')), t("administration.mayHaveWritten"));
     assert.equal(field().value, "4", enter ? "Enter: the field shows what the server holds" : "«Save»: the field shows what the server holds");
@@ -461,7 +440,7 @@ test("every key in both dictionaries", () => {
   for (const gone of ["adminSeason.entriesSoon", "adminSeason.toLeague"]) assert.equal(en[gone], undefined, `${gone}: its reader went with Task 12`);
   // The plan's words (decision 20) and DeskAdminEntries.html's: the Russian a coach of the league reads.
   assert.deepEqual(["playoff", "playoffPlaces", "playoffNote", "entriesCount", "addEntry", "entryActive", "entryBuild", "activate", "withdraw", "withdrawn", "noCandidates", "entriesNote"]
-    .map((key) => ru[`adminSeason.${key}`]), ["Плей-офф", "Мест в плей-офф", "Таблица проведёт черту после этого места. Пусто — зоны нет.", "Участники · {count}", "+ Участник",
+    .map((key) => ru[`adminSeason.${key}`]), ["Формат сезона", "Команд в плей-офф", "В лимит туров входят черновики. Без плей-офф призёров определяет таблица регулярки.", "Участники · {count}", "+ Участник",
     "в сезоне", "набор · потрачено {spent} из {budget}", "Перевести в сезон", "Снять с сезона", "Сняты с сезона · {count}", "Все команды тренеров уже заявлены",
     "Снятая команда остаётся в таблице и истории, но не попадает в новые туры. Перевод из набора в сезон закрывает стартовые рероллы и открывает командные."]);
 });

@@ -48,7 +48,9 @@ export function leagueModel({ seasonData, seasonError = "", viewer, phone }) {
   return {
     phone,
     title: seasonData?.season?.name || t("shell.league"),
-    after: after === null ? "" : t("league.after", { round: after }),
+    after: seasonData?.season?.regularRounds ? t("finals.progress", {
+      round: Math.max(0,...leagueRounds(seasonData).map(r=>r.number)), total:seasonData.season.regularRounds,
+    }) : after === null ? "" : t("league.after", { round: after }),
     line: seasonLineOf(seasonData),
     read: Boolean(seasonData),
     rows: seasonTable(seasonData),
@@ -127,7 +129,7 @@ const failureMarkup = (model) => (model.failure ? `<div class="g-league__failed"
 
 /** A desk's: the band «Table», then the table's card and the calendar side by side (DeskSeason.html without the board). */
 function finalsLink() {
-  return `<a class="g-league__admin" href="#/finals">${escapeHtml(t("finals.title"))}</a>`;
+  return `<a class="g-league__admin" href="#/finals">${escapeHtml(t("finals.title"))}</a> · <a class="g-league__admin" href="#/seasons">${escapeHtml(t("wrap.title"))}</a>`;
 }
 
 function deskMarkup(model) {

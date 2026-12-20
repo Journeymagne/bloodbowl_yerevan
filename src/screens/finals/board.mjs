@@ -7,12 +7,13 @@ import { icon } from "../../ui/icons.mjs";
 import { renderSegmentedControl } from "../../ui/segmented-control.mjs";
 import { renderTeamLogo } from "../../ui/team-logo.mjs";
 
-const stages = [
-  { value: "Q", key: "finals.quarter", short: "finals.quarterShort", slots: ["Q1", "Q2", "Q3", "Q4"] },
-  { value: "S", key: "finals.semi", short: "finals.semiShort", slots: ["S1", "S2"] },
-  { value: "F", key: "finals.final", slots: ["F"] },
-];
-const sources = { Q1: [1, 8], Q2: [4, 5], Q3: [2, 7], Q4: [3, 6], S1: ["Q1", "Q2"], S2: ["Q3", "Q4"], F: ["S1", "S2"] };
+import { bracketStages } from "../../domain/finals-format.mjs";
+const names = {
+  R: { key: "finals.last16", short: "finals.last16Short" },
+  Q: { key: "finals.quarter", short: "finals.quarterShort" },
+  S: { key: "finals.semi", short: "finals.semiShort" },
+  F: { key: "finals.final" },
+};
 const confirmed = (pair) => pair?.resultStatus === "confirmed";
 const technical = (pair) => confirmed(pair) && pair.resultType === "technical";
 export const activePost = (pair) => Boolean(pair.postMatchStatus) && !["not_started", "completed", "adjudicated"].includes(pair.postMatchStatus);
@@ -61,7 +62,7 @@ function slotSide(entry, source, won, score) {
     + `${won ? icon("check", 14) : ""}<b>${escapeHtml(score ?? "–")}</b></span>`;
 }
 
-function slotMarkup(slot, pairs, entries, seeded, userId) {
+function slotMarkup(slot, pairs, entries, seeded, userId, sources) {
   const pair = pairs.get(slot);
   const winner = winnerId(pair);
   const teams = sources[slot].map((from, i) => {
@@ -87,13 +88,15 @@ export function bracketMarkup(finals, stage, userId) {
     .filter((pair) => pair.slot).map((pair) => [pair.slot, { ...pair, roundStatus: round.status }])));
   const entries = members(finals);
   const seeded = new Map(finals.entries.map((entry) => [entry.seed, entry]));
-  const selected = stage || (pairs.has("F") ? "F" : pairs.has("S1") ? "S" : "Q");
+  const stages = bracketStages(finals.playoffSize).map(s => ({ ...s, ...names[s.value] }));
+  const active = stages.filter(s => pairs.has(s.slots[0])).at(-1) ?? stages[0];
+  const selected = stages.some(s => s.value === stage) ? stage : active.value;
   const tabs = renderSegmentedControl({ label: t("finals.bracket"), selected, data: { segGroup: "stage" },
     items: stages.map(({ value, key, short }) => ({ value, label: t(short ?? key) })) });
-  const columns = stages.map(({ value, key, slots }) =>
+  const columns = stages.map(({ value, key, slots, sources }) =>
     `<div class="g-finals__stage" data-stage="${value}"${value === selected ? " data-visible" : ""}>`
     + `<h3>${escapeHtml(t(key))}</h3><div class="g-finals__nodes">`
-    + slots.map((slot) => slotMarkup(slot, pairs, entries, seeded, userId)).join("")
+    + slots.map((slot) => slotMarkup(slot, pairs, entries, seeded, userId, sources)).join("")
     + "</div></div>").join("");
   return `<section class="g-finals__draw"><h2>${escapeHtml(t("finals.bracket"))}</h2>${tabs}`
     + `<div class="g-finals__tree">${columns}</div><p>${escapeHtml(t("finals.drop"))}</p></section>`;
@@ -173,10 +176,10 @@ function draftMarkup(round, entries, visit) {
   const sorted = [...round.pairings].sort((a, b) => a.tableNumber - b.tableNumber);
   const upper = sorted.filter(pair => pair.slot);
   const swiss = sorted.filter(pair => !pair.slot);
-  const quarters = round.roundNumber === 1 && upper.length > 1 && upper.every(pair => /^Q[1-4]$/.test(pair.slot));
-  const title = stages[round.roundNumber - 1]?.key;
-  return (quarters || swiss.length > 1 ? draftHint(visit, entries) : "")
-    + draftTables(upper, entries, visit, title && t(title), quarters && "Q")
+  const opening = round.roundNumber === 1 && upper.length > 1;
+  const title = names[upper[0]?.slot[0]]?.key;
+  return (opening || swiss.length > 1 ? draftHint(visit, entries) : "")
+    + draftTables(upper, entries, visit, title && t(title), opening && upper[0].slot[0])
     + draftTables(swiss, entries, visit, t("finals.swissShort"), swiss.length > 1 && "swiss");
 }
 
@@ -212,7 +215,7 @@ export function coachMatchMarkup(finals, userId) {
 }
 
 function standingMarkup(row, userId) {
-  const dropped = { QF: "finals.fromQ", SF: "finals.fromS" }[row.droppedFrom];
+  const dropped = { RF: "finals.fromR", QF: "finals.fromQ", SF: "finals.fromS" }[row.droppedFrom];
   const details = [dropped && t(dropped), row.byes && `${t("adminSeason.status.bye")} × ${row.byes}`].filter(Boolean).join(" · ");
   const stats = [row.games, row.wins, row.losses, row.touchdowns, row.casualties, row.points];
   return `<tr${userId && userId === row.user.id ? " data-mine" : ""}><td>${escapeHtml(row.rank ?? "—")}</td>`

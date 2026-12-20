@@ -72,8 +72,8 @@ export async function swap(client, f, { entries, rounds, matches }, { entryId, o
   const other = entries.find((e) => e.id === otherEntryId && !e.withdrawn_at);
   if (!team || !other || !first || !second || first === second) throw httpError(400, "FINALS_SWAP");
   const swiss = !first.finals_slot && !second.finals_slot;
-  const quarters = draft.round_number === 1 && [first, second].every((p) => /^Q[1-4]$/.test(p.finals_slot));
-  if (!swiss && !quarters) throw httpError(400, "FINALS_SWAP");
+  const opening = draft.round_number === 1 && [first, second].every((p) => Boolean(p.finals_slot));
+  if (!swiss && !opening) throw httpError(400, "FINALS_SWAP");
 
   for (const p of [first, second]) {
     await assertNoPairingHistory(p, client);

@@ -9,10 +9,12 @@ import { standings } from "./draw.mjs";
 const entrant = (row) => ({ ...publicSeasonEntry(row, { includeContacts: false }), seed: row.seed });
 const summary = (row) => ({ id: row.id, name: row.name, status: row.status });
 
-export async function qualification(client, seasonId) {
+export async function qualification(client, season) {
+  const seasonId = season.id;
   const rounds = await loadSeasonRoundRows(seasonId, client);
   const matches = await loadSeasonPairingRows(seasonId, client);
-  const ready =
+  const ready = Boolean(season.playoff_places) &&
+    (!season.regular_rounds || rounds.some(r => r.round_number === season.regular_rounds)) &&
     !rounds.some((r) => r.status === "draft") &&
     matches.every(
       (m) =>
@@ -93,10 +95,11 @@ function pairing(p) {
 function present(f, data) {
   const { entries, rounds, matches } = data;
   const flags = actions(f, data);
-  const { swiss, ranking, bronzeTies } = standings(entries, matches, f.bronze_entry_id);
+  const { swiss, ranking, bronzeTies } = standings(entries, matches, f.bronze_entry_id, f.playoff_size);
   return {
     ...summary(f),
     currentRound: f.current_round,
+    playoffSize: f.playoff_size,
     swissRounds: f.swiss_rounds,
     revision: f.revision,
     entries: entries.map(entrant),
@@ -136,7 +139,7 @@ export function finalsBundle(id, admin) {
       const result = { season: season ? publicSeason(season) : null, archive, finals: null };
       if (f) result.finals = present(f, await loadDraw(client, f, false, admin));
       else if (admin && season) {
-        const { ready, ordered } = await qualification(client, season.id);
+        const { ready, ordered } = await qualification(client, season);
         result.candidates = ordered.map(entrant);
         result.ready = ready;
       }

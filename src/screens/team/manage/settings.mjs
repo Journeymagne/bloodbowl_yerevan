@@ -96,7 +96,7 @@ function holdOf({ lock, queue, busy }) {
  */
 export function settingsModel({ team, race, lock = null, busy = false, queue = REST }) {
   const draft = normalizeDraft(team.roster ?? {});
-  const hold = holdOf({ lock, queue, busy });
+  const hold = team.heldSeasonId ? { held: t("graduation.held"), waitsRoster: false } : holdOf({ lock, queue, busy });
   const logo = String(team.logoData ?? "");
   const [leagues, alignments] = race ? [teamLeagueOptions(race), teamFavouredOptions(race)] : [[], []];
   const league = choiceOf(leagues, draft.selectedLeague);
@@ -207,7 +207,7 @@ const prepCallout = ({ preparing }) => (preparing ? renderCallout({ tone: "warn"
  * @param {{titled?: boolean}} [options] `titled: false` draws no h2: the screen's h1 carries its id
  * @returns {string}
  */
-export function settingsMarkup({ teamId, settings }, { titled = true } = {}) {
+export function settingsMarkup({ teamId, team, settings }, { titled = true } = {}) {
   const { held } = settings;
   const order = rowButton('data-settings-order aria-describedby="team-settings-order-label"', t("teamSettings.orderAction"), held);
   const fans = opener("fans", t("teamSettings.fansFix"), held);
@@ -224,7 +224,7 @@ export function settingsMarkup({ teamId, settings }, { titled = true } = {}) {
   const title = titled ? `<h2 class="g-team-settings__title" id="team-settings-title" tabindex="-1">${escapeHtml(t("teamSettings.title"))}</h2>` : "";
   // Keyed, the section and its rows are the same nodes whatever callout comes or goes above them: a held field keeps the focus.
   return `<section class="g-team-settings" aria-labelledby="team-settings-title" data-key="team-settings">${title}`
-    + `${heldCallout(teamId, settings)}${prepCallout(settings)}${rows.join("")}${checkMarkup(settings.violations)}</section>`;
+    + `${team?.heldSeasonId ? "" : heldCallout(teamId, settings)}${prepCallout(settings)}${rows.join("")}${checkMarkup(settings.violations)}</section>`;
 }
 
 /** The section's model of a team as the page holds it now; null for a team no longer on the list. */

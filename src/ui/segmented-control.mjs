@@ -1,5 +1,5 @@
 /**
- * Two or three views of the same thing, one of them shown.
+ * Two to four views of the same thing, one of them shown.
  *
  * With plain items it is a radio group the page switches itself (a theme mode,
  * a filter), wired by wireSegmentedControls. With an href on every item it is
@@ -45,7 +45,7 @@ function renderRadios(items, selected) {
  */
 export function renderSegmentedControl({ label, items, selected, data = {} }) {
   if (!label) throw new Error("a segmented control needs a label: it names the group for a screen reader");
-  if (items.length !== 2 && items.length !== 3) throw new RangeError(`a segmented control has two or three segments, not ${items.length}`);
+  if (items.length < 2 || items.length > 4) throw new RangeError(`a segmented control requires 2–4 segments, received ${items.length}`);
   const linked = items.filter((item) => item.href).length;
   if (linked !== 0 && linked !== items.length) throw new Error("the segments are all links or all buttons");
   // Radios with none checked would all sit at tabindex -1, a group the keyboard cannot enter. Links are in the tab order anyway.

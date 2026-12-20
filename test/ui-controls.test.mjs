@@ -252,9 +252,11 @@ test("link segments mark the current page instead", () => {
   assert.equal(fragment.querySelector('[role="radio"]'), null);
 });
 
-test("two or three segments, never one or four", () => {
+test("two to four segments, including the four playoff stages", () => {
   assert.throws(() => renderSegmentedControl({ label: "x", items: MODES.slice(0, 1), selected: "light" }), RangeError);
-  assert.throws(() => renderSegmentedControl({ label: "x", items: [...MODES, { value: "x", label: "X" }], selected: "light" }), RangeError);
+  const four = [...MODES,{value:"x",label:"X"}];
+  assert.match(renderSegmentedControl({label:"x",items:four,selected:"x"}),/g-seg--4/);
+  assert.throws(() => renderSegmentedControl({label:"x",items:[...four,{value:"y",label:"Y"}],selected:"x"}),RangeError);
 });
 
 test("clicking or arrowing moves the selection, reports it, and stops when released", () => {

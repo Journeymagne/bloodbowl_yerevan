@@ -23,11 +23,17 @@ import {
 } from "../api/serializers.mjs";
 import { computeSeasonStandings } from "./scoring.mjs";
 
-export async function ensureActiveSeason() {
+export async function ensureActiveSeason(readOnly = false) {
   const existing = await pool.query(
     `SELECT * FROM seasons WHERE status = 'active' ORDER BY created_at ASC LIMIT 1`,
   );
   if (existing.rows[0]) return existing.rows[0];
+
+  const last = (await pool.query("SELECT * FROM seasons WHERE status='archived' ORDER BY created_at DESC LIMIT 1")).rows[0];
+  if (last) {
+    if (readOnly) return last;
+    throw httpError(409,"SEASON_REGISTRATION");
+  }
 
   const created = await pool.query(
     `INSERT INTO seasons (name, status)
@@ -184,7 +190,7 @@ export async function loadGameMvps(pairingIds) {
  * coaches to see it and not a reason to publish it.
  */
 export async function loadSeasonBundle(user = null) {
-  const seasonRow = await ensureActiveSeason();
+  const seasonRow = await ensureActiveSeason(true);
   const [entryRows, roundRows, pairingRows, myTeamsResult] = await Promise.all([
     loadSeasonEntryRows(seasonRow.id),
     loadSeasonRoundRows(seasonRow.id),
@@ -194,7 +200,7 @@ export async function loadSeasonBundle(user = null) {
         `SELECT id, user_id, name, base_team_slug, created_at, updated_at,
                 (logo_data IS NOT NULL AND logo_data <> '') AS has_logo
          FROM saved_teams
-         WHERE user_id = $1
+         WHERE user_id = $1 AND NOT club_held(id)
          ORDER BY updated_at DESC`,
         [user.id],
       )
@@ -225,8 +231,11 @@ export async function loadSeasonBundle(user = null) {
     ? (startedRounds.flatMap((round) => round.pairings)
       .find((pairing) => pairing.homeEntryId === myEntry.id || pairing.awayEntryId === myEntry.id) ?? null)
     : null;
+  const [format] = (await pool.query(`SELECT registration_open(s) AS "registrationOpen",f.status AS "finalsStatus",
+    EXISTS(SELECT FROM season_books WHERE season_id=s.id) AS "closing"
+    FROM seasons s LEFT JOIN finals f ON f.season_id=s.id WHERE s.id=$1`,[seasonRow.id])).rows;
   const payload = {
-    season: publicSeason(seasonRow),
+    season: { ...publicSeason(seasonRow), ...format },
     entries,
     historicalEntries: allEntries.filter((entry) => entry.withdrawnAt),
     standings,
@@ -262,6 +271,7 @@ async function loadAdminSeasonBlock() {
               users.is_admin AS user_is_admin
        FROM saved_teams
        JOIN users ON users.id = saved_teams.user_id
+       WHERE NOT club_held(saved_teams.id)
        ORDER BY users.login_key ASC, saved_teams.updated_at DESC`,
     ),
   ]);

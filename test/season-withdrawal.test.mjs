@@ -29,6 +29,7 @@ async function fixture(run, { withdrawn = true, rounds = [round] } = {}) {
   const admin = { id: "admin", login: "admin", is_admin: true };
   const query = async (sql, values = []) => {
     writes.push(sql);
+    if (sql.includes("registration_open(s)")) return { rows: [{ registrationOpen: true }] };
     if (sql.includes("FROM sessions")) return { rows: [admin] };
     if (sql.includes("SELECT * FROM seasons")) return { rows: [{ id: "season", name: "Season 1", status: "active" }] };
     if (sql.includes("UPDATE season_entries")) { entries.find(item => item.id === values[0]).withdrawn_at = "2026-10-13T00:00:00Z"; return { rows: [] }; }

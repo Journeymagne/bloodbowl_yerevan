@@ -31,7 +31,6 @@ import {
   normalizeLogin,
   publicAdminUser,
   publicGame,
-  publicSavedTeam,
   publicUser,
   serializeRosterForStorage,
 } from "../api/serializers.mjs";
@@ -40,7 +39,7 @@ import { handleAdminCoachRoutes, readCoach, readCoachList, userHasSeasonHistory 
 import { adminTeamMatches, handleAdminTeamWrites } from "./admin-team.mjs";
 import { teamHasLiveMatch } from "../season/live-match.mjs";
 import { refuseSiteRolls } from "../api/dice-rolls.mjs";
-import { SAVED_TEAM_COLUMNS, hasSeasonHistory, hasFriendlyGames, readPublicTeam, userHasFriendlyGames } from "../api/team-queries.mjs";
+import { COACH_TEAM_COLUMNS, coachTeam, hasSeasonHistory, hasFriendlyGames, readPublicTeam, userHasFriendlyGames } from "../api/team-queries.mjs";
 import { loadAwaitingGameRows } from "../season/store.mjs";
 import { UUID_SOURCE } from "../api/team-access.mjs";
 import { LOGIN_MIN_LENGTH, PASSWORD_MIN_LENGTH } from "../../src/domain/account.mjs";
@@ -296,7 +295,7 @@ async function handleAdminTeamRoutes(request, response, url) {
     if (!user) return sendError(response, 401, "NOT_AUTHORIZED");
     if (!user.is_admin) return sendError(response, 403, "ADMIN_REQUIRED");
     const result = await pool.query(
-      `SELECT ${SAVED_TEAM_COLUMNS}, users.id AS owner_id, users.login AS owner_login, users.telegram AS owner_telegram, users.is_admin AS owner_is_admin, users.created_at AS owner_created_at
+      `SELECT ${COACH_TEAM_COLUMNS}, users.id AS owner_id, users.login AS owner_login, users.telegram AS owner_telegram, users.is_admin AS owner_is_admin, users.created_at AS owner_created_at
        FROM saved_teams
        JOIN users ON users.id = saved_teams.user_id
        WHERE saved_teams.id = $1`,
@@ -312,7 +311,7 @@ async function handleAdminTeamRoutes(request, response, url) {
         is_admin: row.owner_is_admin,
         created_at: row.owner_created_at,
       }),
-      team: publicSavedTeam(row),
+      team: coachTeam(row),
       inMatch: await teamHasLiveMatch(pool, row.id), // the admin's edit goes through while it plays: the repair path
       matches: await adminTeamMatches(pool, row.id),
     });

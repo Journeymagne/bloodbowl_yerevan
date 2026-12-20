@@ -46,7 +46,7 @@ test("an admin has administration on the desktop; the mobile reaches it from Set
 test("each route lights the tab and the side item that own it", () => {
   const table = {
     home: ["overview", "overview"], team: ["overview", "overview"], teamManage: ["team", "roster"], teamPlayer: ["roster", "roster"],
-    teamChallenges: ["matches", "season"], coachTeam: ["table", "season"], season: ["table", "season"], finals: ["finals", "finals"],
+    teamChallenges: ["matches", "season"], coachTeam: ["table", "season"], season: ["table", "season"], seasons: ["finals", "finals"], finals: ["finals", "finals"],
     refSection: ["ref", "ref"], page: ["ref", "ref"], league: ["ref", "ref"], legal: ["ref", "ref"], settings: ["settings", "settings"],
   };
   for (const [name, [tab, side]] of Object.entries(table)) {
@@ -298,7 +298,7 @@ test("a route the router gains is a route the model must be told about", () => {
   assert.deepEqual([...ROUTE_NAMES].sort(), [...OWNED_ROUTES, ...leftOut].sort());
   assert.deepEqual(OWNED_ROUTES.size + leftOut.length, ROUTE_NAMES.size, "no route is both owned and left out");
   // And the names are the router's own: every shape of address lands on one of them, and every one is landed on.
-  const addresses = ["home", "finals", "administration/finals", "login", "register", "settings", "teams", "teams/new", "ref", "ref/skills", "administration", "legal", "t/t1", "t/t1/team", "t/t1/settings", "t/t1/roster",
+  const addresses = ["home", "seasons", "finals", "administration/finals", "login", "register", "settings", "teams", "teams/new", "ref", "ref/skills", "administration", "legal", "t/t1", "t/t1/team", "t/t1/settings", "t/t1/roster",
     "t/t1/roster/p1", "t/t1/matches", "t/t1/challenges", "coaches/u2", "coaches/u2/teams/t9", "games/g1", "games/g1/pre-match", "games/g1/post-match", "season", "season/rounds",
     "overview/rules", "administration/users/u2", "administration/users/u2/teams/t9/edit", "administration/season",
     "administration/users/u2/teams/t9/edit/p1", "leagues/chaos-clash", "no-such-slug"];

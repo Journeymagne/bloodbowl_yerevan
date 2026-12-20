@@ -21,6 +21,18 @@
 
 /** @type {Readonly<Record<string, string>>} code → the English it used to say */
 export const API_ERRORS = Object.freeze({
+  RD_STEP: "This action is unavailable at the current re-draft step.",
+  RD_ROLL: "Enter each outstanding D6 result once, from 1 to 6.",
+  RD_SAFE: "Choose an available amount from Coach's Safe in whole thousands, up to 300k.",
+  RD_BUDGET: "The budget must cover the full roster of at least seven players.",
+  RD_TEAM: "Check the 7–14 player limit, position limits and staff.",
+  RD_CAPTAIN: "Choose one captain. A returning captain keeps the role.",
+  SEASON_ACTION: "Check the values and the current season step.",
+  SEASON_ROUND_LIMIT: "Check the round limit and the rounds already created.",
+  SEASON_LOCKED: "This team or season is locked.",
+  SEASON_CHANGED: "The season has changed. Check the current state before trying again.",
+  SEASON_PENDING: "Finish all pending matches and confirmations first.",
+  SEASON_REGISTRATION: "Re-draft is only available during registration.",
   FINALS_NOT_FOUND: "This Finals tournament is unavailable.",
   FINALS_LOCKED: "Check the current Finals round, outstanding results and active participants.",
   FINALS_SEASON_LOCKED: "The regular season is locked for Finals.",

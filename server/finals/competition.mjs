@@ -2,6 +2,7 @@ import { withTransaction } from "../db/transaction.mjs";
 import { httpError } from "../http/errors.mjs";
 import { assertNoPairingHistory } from "../season/history.mjs";
 import { scoreLeagueResult, shuffleEntries } from "../season/scoring.mjs";
+import { bracketStages, minFinalsRounds } from "../../src/domain/finals-format.mjs";
 import { TECHNICAL_REASONS } from "../../src/domain/league-rules.mjs";
 import { scoreShootout } from "../../src/domain/post-match/shootout.mjs";
 import { drawRound, standings } from "./draw.mjs";
@@ -11,11 +12,11 @@ import { audit, checkpointManual, closeLiveMatch, requireReason, rollback, reope
 
 const invalid = () => httpError(400, "FINALS_INVALID");
 const locked = () => httpError(409, "FINALS_LOCKED");
-const validLimit = (value) => Number.isInteger(value) && value >= 3 && value <= 99;
+const validLimit = (value, size) => Number.isInteger(value) && value >= minFinalsRounds(size) && value <= 99;
 
 async function generate(client, f, entries, matches) {
   const number = f.current_round + 1;
-  const { fixtures, rematches } = drawRound(number, entries, matches);
+  const { fixtures, rematches } = drawRound(number, entries, matches, f.playoff_size);
   const taken = new Set();
   const { rows } = await client.query(
     `INSERT INTO finals_rounds (finals_id,round_number,rematches)
@@ -34,28 +35,30 @@ async function generate(client, f, entries, matches) {
   }
 }
 
-export function createFinals({ entryIds, swissRounds = 3 }, actor) {
+export function createFinals({ entryIds, swissRounds }, actor) {
   if (
-    !validLimit(swissRounds) ||
     !Array.isArray(entryIds) ||
-    entryIds.length < 8 ||
     new Set(entryIds).size !== entryIds.length
   )
     throw invalid();
   return withTransaction(async (client) => {
     const season = (await client.query("SELECT * FROM seasons WHERE status='active' FOR UPDATE")).rows[0];
     if (!season || (await client.query("SELECT 1 FROM finals WHERE season_id=$1", [season.id])).rowCount) throw locked();
-    const { ready, ordered } = await qualification(client, season.id);
+    if (!season.playoff_places) throw locked();
+    if (swissRounds === undefined) swissRounds = season.finals_rounds;
+    if (!validLimit(swissRounds, season.playoff_places) || entryIds.length < season.playoff_places) throw invalid();
+    const { ready, ordered } = await qualification(client, season);
     if (!ready) throw locked();
     const selected = ordered.filter((e) => entryIds.includes(e.id));
     if (selected.length !== entryIds.length) throw invalid();
     const f = (
       await client.query(
-        `INSERT INTO finals(season_id,name,swiss_rounds)
-      VALUES ($1,$2,$3) RETURNING *`,
-        [season.id, season.name + " · Finals", swissRounds],
+        `INSERT INTO finals(season_id,name,swiss_rounds,playoff_size)
+      VALUES ($1,$2,$3,$4) RETURNING *`,
+        [season.id, season.name + " · Finals", swissRounds, season.playoff_places],
       )
     ).rows[0];
+    await client.query("UPDATE seasons SET finals_rounds=$2 WHERE id=$1", [season.id, swissRounds]);
     const lots = shuffleEntries(selected.map((_, i) => i + 1));
     const entries = selected.map((e, i) => ({ ...e, seed: i + 1, lot: lots[i] }));
     for (const e of entries) await insertEntrant(client, f, e);
@@ -166,18 +169,15 @@ async function start(client, f, { rounds, matches, entries }) {
 }
 
 async function withdraw(client, f, { matches, entries }, id) {
-  const { winners } = standings(entries, matches);
+  const { winners } = standings(entries, matches, null, f.playoff_size);
   const active = entries.filter((e) => !e.withdrawn_at);
   if (!active.some((e) => e.id === id) || active.length <= 3 || ["S1", "S2"].some((slot) => winners.get(slot) === id))
     throw locked();
-  // A quarter-final winner who retires forfeits the next semi. Never leave a
-  // semi without a contender or rewrite the quarter-final already played.
-  for (const [a, b] of [
-    ["Q1", "Q2"],
-    ["Q3", "Q4"],
-  ]) {
+  // A withdrawal cannot leave the next fixture without either contender.
+  const next = bracketStages(f.playoff_size)[f.current_round];
+  for (const [a, b] of Object.values(next?.sources ?? {})) {
     const pair = [winners.get(a), winners.get(b)];
-    if (f.current_round === 1 && pair.includes(id) && entries.some((e) => pair.includes(e.id) && e.withdrawn_at))
+    if (pair.includes(id) && entries.some((e) => pair.includes(e.id) && e.withdrawn_at))
       throw locked();
   }
   const p = matches.find((m) => m.round_status === "started" && [m.home_entry_id, m.away_entry_id].includes(id));
@@ -195,7 +195,7 @@ async function discard(client, f, { rounds, matches }) {
 }
 
 async function finish(client, f, { entries, matches }, bronze) {
-  const { swiss, bronzeTies, winners } = standings(entries, matches);
+  const { swiss, bronzeTies, winners } = standings(entries, matches, null, f.playoff_size);
   if (!swiss.length || !winners.has("F") || (bronzeTies.length && !bronzeTies.includes(bronze))) throw locked();
   await client.query("UPDATE finals_rounds SET status='completed' WHERE finals_id=$1", [f.id]);
   const winner = bronzeTies.length ? bronze : swiss[0].entryId;
@@ -205,6 +205,7 @@ async function finish(client, f, { entries, matches }, bronze) {
 
 export function changeFinals(id, action, body, actor) {
   return withTransaction(async (client) => {
+    if (action === "limit") await client.query("SELECT id FROM seasons WHERE id=(SELECT season_id FROM finals WHERE id=$1) FOR UPDATE", [id]);
     const f = (await client.query("SELECT * FROM finals WHERE id=$1 FOR UPDATE", [id])).rows[0];
     if (!f) throw httpError(404, "FINALS_NOT_FOUND");
     if (f.status === "completed" && action !== "reopen") throw locked();
@@ -215,8 +216,9 @@ export function changeFinals(id, action, body, actor) {
     const number = action === "generate" ? f.current_round + 1 : data.rounds.at(-1)?.round_number;
     let details = {};
     if (action === "limit") {
-      if (!validLimit(body.swissRounds) || body.swissRounds < data.rounds.length) throw invalid();
+      if (!validLimit(body.swissRounds, f.playoff_size) || body.swissRounds < data.rounds.length) throw invalid();
       await client.query("UPDATE finals SET swiss_rounds=$2 WHERE id=$1", [id, body.swissRounds]);
+      await client.query("UPDATE seasons SET finals_rounds=$2 WHERE id=$1", [f.season_id, body.swissRounds]);
       details = { before: f.swiss_rounds, after: body.swissRounds };
     } else if (action === "start") await start(client, f, data);
     else if (action === "discard") await discard(client, f, data);

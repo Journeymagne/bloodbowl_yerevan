@@ -17,6 +17,7 @@ import { escapeHtml } from "../../../core/dom.mjs";
 import { formatMoney } from "../../../core/format.mjs";
 import { t } from "../../../core/i18n.mjs";
 import { raceTitleOf } from "../../../data/teams.mjs";
+import { seasonHoldMarkup } from "../season-hold.mjs";
 import { advancementRanks } from "../../../domain/league-rules.mjs";
 import { icon } from "../../../ui/icons.mjs";
 import { dataAttributes } from "../../../ui/markup.mjs";
@@ -59,7 +60,7 @@ export function playerHeadMarkup({ teamId, badgeHtml = "", name = "", who = "", 
  */
 function noticesMarkup(screen) {
   const prep = screen.mode.kind === "prep" ? prepMarkup(screen) : "";
-  return `<div class="g-roster__notices g-profile__notices">${prep}${saveNoticeMarkup(screen)}<p class="g-profile__status">${statusMarkup(screen.save)}</p></div>`;
+  return `<div class="g-roster__notices g-profile__notices">${seasonHoldMarkup(screen.team, rosterHref(screen.teamId))}${prep}${saveNoticeMarkup(screen)}<p class="g-profile__status">${statusMarkup(screen.save)}</p></div>`;
 }
 
 /**

@@ -49,6 +49,7 @@ export { MAX_ENTRY, MAX_NOTE };
  */
 function lockOf(key, { race, stage, locked }) {
   if (key === "bribes" && !race) return "unavailable";
+  if (locked === "season") return "season";
   if (locked) return "live";
   if (!canBuy(stage, key)) return "stage";
   return key === "dedicatedFans" ? "fans" : null;
@@ -86,10 +87,10 @@ function incRefusalOf(value, max, price, treasury) {
  * between them (`maxOf`). A closed row's «−» is `canStepDown`'s to say, not
  * `decDisabled`'s alone.
  *
- * @param {{race: object|null, roster: object, stage: string|undefined, locked?: boolean}} input
+ * @param {{race: object|null, roster: object, stage: string|undefined, locked?: boolean|"season"}} input
  *   `race` is the reference's entry for the team's race; `locked` is a match on
  * @returns {Array<{key: string, kind: "counter"|"medic", value: number, max: number, price: number,
- *   lock: "unavailable"|"live"|"stage"|"fans"|null, incRefusal: "max"|"short"|null, decDisabled: boolean, refund: number}>}
+ *   lock: "unavailable"|"live"|"season"|"stage"|"fans"|null, incRefusal: "max"|"short"|null, decDisabled: boolean, refund: number}>}
  */
 export function resourceRows({ race, roster, stage, locked = false }) {
   const draft = normalizeDraft(roster);

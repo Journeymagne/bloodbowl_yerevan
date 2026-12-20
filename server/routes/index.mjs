@@ -21,6 +21,7 @@ import { handleAdminRoutes } from "./admin.mjs";
 import { handlePlayerRoutes } from "./players.mjs";
 import { handleGameRoutes } from "./games.mjs";
 import { handleSeasonRoutes } from "./season.mjs";
+import { handleSeasonBooks } from "./season-books.mjs";
 import { handleFinalsRoutes } from "./finals.mjs";
 import { handleGettingEvenRoutes } from "./getting-even.mjs";
 
@@ -40,6 +41,7 @@ export const API_ROUTES = [
   handlePlayerRoutes,
   handleGameRoutes,
   handleFinalsRoutes,
+  handleSeasonBooks,
   handleSeasonRoutes,
 ];
 
@@ -62,6 +64,9 @@ export async function handleApi(request, response, url) {
     }
     return sendJson(response, 404, errorPayload("ROUTE_NOT_FOUND"));
   } catch (error) {
+    if (error.code === "SEA02") return sendJson(response, 409, errorPayload("SEASON_ROUND_LIMIT"));
+    if (error.code === "SEA03") return sendJson(response, 409, errorPayload("SEASON_REGISTRATION"));
+    if (error.code === "SEA01") return sendJson(response, 409, errorPayload("SEASON_LOCKED"));
     if (error.code === "FNL01") return sendJson(response, 409, errorPayload("FINALS_SEASON_LOCKED"));
     const status = Number(error.status) || 500;
     if (status >= 500) {

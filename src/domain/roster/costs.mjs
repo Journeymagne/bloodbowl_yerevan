@@ -70,8 +70,10 @@ export function skillModCost(skill, row) {
  * so Claws advanced brings it together, as the reference's skill panel says.
  */
 export function eliteComboCost(row, player) {
-  const baseSkills = new Set((row.skills ?? []).map(canonicalSkillName));
-  const advancedSkills = new Set(normalizePlayerExtraSkills(row, player.extraSkills ?? []).map((skill) => canonicalSkillName(skill.name)));
+  const active = name => !player.adminEdit?.remove.includes(name);
+  const baseSkills = new Set((row.skills ?? []).filter(active).map(canonicalSkillName));
+  const added = normalizePlayerExtraSkills(row, player.extraSkills ?? []).map(skill => skill.name).filter(active);
+  const advancedSkills = new Set([...added, ...(player.adminEdit?.add ?? [])].map(canonicalSkillName));
   const allSkills = new Set([...baseSkills, ...advancedSkills]);
 
   return eliteSkillCombos.reduce((sum, combo) => {
@@ -92,8 +94,10 @@ export function eliteComboCost(row, player) {
  * worked on the copy `rosterPlayerView` hands out and threw on anything else.
  */
 export function playerAdjustmentCost(row, player) {
+  if (player.adminEdit?.value != null) return player.adminEdit.value - costToNumber(rowCost(row));
   const skills = [...normalizePlayerExtraSkills(row, player.extraSkills ?? []), ...normalizePlayerFavouredSkills(row, player.favouredSkills ?? [])];
-  const skillCost = skills.reduce((sum, skill) => sum + skillModCost(skill, row), 0);
+  const skillCost = skills.filter(skill => !player.adminEdit?.remove.includes(skill.name))
+    .reduce((sum, skill) => sum + skillModCost(skill, row), 0);
   const statCost = Object.entries(player.statMods ?? {}).reduce((sum, [stat, mod]) => sum + statModCost(stat,
     (Number(mod) || 0) - (Number(player.injuryStatMods?.[stat]) || 0)), 0);
   const contractCost = countToNumber(player.extendedContracts) * extendedContractCost;
@@ -101,6 +105,7 @@ export function playerAdjustmentCost(row, player) {
 }
 
 export function playerCurrentCost(row, player, includeAdjustments = true) {
+  if (includeAdjustments && player.adminEdit?.value != null) return player.adminEdit.value;
   return costToNumber(rowCost(row)) + (includeAdjustments ? playerAdjustmentCost(row, player) : 0);
 }
 

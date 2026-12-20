@@ -82,6 +82,7 @@ export function normalizeRosterPlayer(player, rows, fallbackIndex = 0) {
   return {
     id: String(player.id || makeRosterPlayerId()),
     acquiredHatreds: normalizeAcquiredHatreds(player.acquiredHatreds),
+    ...(player.adminEdit ? { adminEdit: structuredClone(player.adminEdit) } : {}),
     rowIndex,
     number: String(player.number ?? fallbackIndex + 1),
     name: String(player.name || `${row.position} ${fallbackIndex + 1}`),
@@ -95,6 +96,7 @@ export function normalizeRosterPlayer(player, rows, fallbackIndex = 0) {
     temporarilyRetired: Boolean(player.temporarilyRetired),
     isCaptain: Boolean(player.isCaptain ?? player.captain),
     extendedContracts: countToNumber(player.extendedContracts),
+    ...(player.completedContracts != null ? { completedContracts: countToNumber(player.completedContracts) } : {}),
     spp: normalizeSppCounters(player.spp),
     advancements: normalizePlayerAdvancements(player.advancements),
     absence: normalizeAbsence(player.absence, skipNextGame),
@@ -211,6 +213,7 @@ export function rosterPlayerView(team, player, index = 0) {
     niglingInjury: Boolean(player.niglingInjury),
     isCaptain: Boolean(player.isCaptain ?? player.captain),
     extendedContracts: countToNumber(player.extendedContracts),
+    ...(player.completedContracts != null ? { completedContracts: countToNumber(player.completedContracts) } : {}),
     spp: normalizeSppCounters(player.spp),
     advancements: normalizePlayerAdvancements(player.advancements),
   };
@@ -245,13 +248,14 @@ export const CAPTAINS_SKILL = "Pro";
  * @returns {{name: string, access: "base"|"primary"|"secondary"|"favoured"|"getting-even"|"captain", origin?: object}[]}
  */
 export function skillsForPlayer(row, player) {
-  const seen = new Set();
+  const seen = new Set(player.adminEdit?.remove ?? []);
   return [
     ...baseSkillsForPlayer(row),
     ...normalizePlayerExtraSkills(row, player.extraSkills ?? []),
     ...normalizePlayerFavouredSkills(row, player.favouredSkills ?? []),
     ...normalizeAcquiredHatreds(player.acquiredHatreds).map(item => ({ name: `Hatred (${item.keyword})`, access: 'getting-even', origin: item })),
     ...(player.isCaptain ? [{ name: CAPTAINS_SKILL, access: "captain" }] : []),
+    ...(player.adminEdit?.add ?? []).map(name => ({ name, access: "admin" })),
   ].filter(({ name }) => {
     if (!name || seen.has(name)) return false;
     seen.add(name);

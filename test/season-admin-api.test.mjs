@@ -32,7 +32,7 @@ const awaiting = (by, [home, away], at) => ({ result_status: "awaiting_confirmat
 test("an admin sets the playoff places, and takes them away; the season says them to everyone", db, () => withApiDatabase(async ({ client }) => {
   const admin = await seedCoach(client, "boss", { admin: true });
   const coach = await seedCoach(client, "orc");
-  assert.equal((await callApi("GET", "/api/season")).body.season.playoffPlaces, null, "no zone until the admin sets one");
+  assert.equal((await callApi("GET", "/api/season")).body.season.playoffPlaces, 8, "default eight-team bracket");
 
   const before = await seasonRow(client);
   const set = await settings(admin.token, { playoffPlaces: 4 });
@@ -47,7 +47,7 @@ test("an admin sets the playoff places, and takes them away; the season says the
     assert.equal((await callApi("GET", "/api/season", { token })).body.season.playoffPlaces, 4, "a guest and a coach read it too");
   }
 
-  for (const playoffPlaces of [0, 65, -1, 2.5, "4", true, ""]) {
+  for (const playoffPlaces of [0, 1, 6, 64, 65, -1, 2.5, "4", true, ""]) {
     assert.deepEqual(refusal(await settings(admin.token, { playoffPlaces })), [400, "FIELD_INVALID", { field: "playoffPlaces" }], `${JSON.stringify(playoffPlaces)} is refused`);
   }
   assert.deepEqual(refusal(await settings(admin.token, {})), [400, "FIELD_INVALID", { field: "playoffPlaces" }], "a body without the field is no setting");
@@ -55,7 +55,7 @@ test("an admin sets the playoff places, and takes them away; the season says the
   assert.deepEqual(refusal(await settings(undefined, { playoffPlaces: 8 })), [401, "NOT_AUTHORIZED", {}]);
   assert.deepEqual(await seasonRow(client), after, "a refusal writes nothing");
 
-  for (const playoffPlaces of [1, 64]) {
+  for (const playoffPlaces of [8, 16]) {
     assert.equal((await settings(admin.token, { playoffPlaces })).body.season.playoffPlaces, playoffPlaces, `${playoffPlaces} is a place count`);
   }
   const cleared = await settings(admin.token, { playoffPlaces: null });
