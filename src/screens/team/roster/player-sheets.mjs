@@ -26,6 +26,7 @@ import { renderSheet } from "../../../ui/sheet.mjs";
 import { renderTextField } from "../../../ui/text-field.mjs";
 import { renderToggle } from "../../../ui/toggle.mjs";
 import { countersMarkup, prepResetWords, sessionMarkup } from "./panel.mjs";
+import { adminEditor } from "./admin-player.mjs";
 import { gaveWords } from "./player-access.mjs";
 import { refusalWordsOf } from "./save.mjs";
 import { EDIT_SHEET, PLAYER_FRAME, UNADVANCE_SHEET, footButton } from "./sheets.mjs";
@@ -79,7 +80,7 @@ function captainWords(line, lines, on) {
  * @param {import("./view.mjs").RosterScreen} screen
  */
 function sppMarkup(line, screen) {
-  if (screen.phone || screen.mode.kind === "match") return "";
+  if (screen.closing || screen.phone || screen.mode.kind === "match") return "";
   return `<section class="g-player-edit__spp"><div class="g-roster__sppline"><h3 class="g-player-edit__spptitle">${escapeHtml(t("teamPlayer.edit.spp"))}</h3>`
     + `${sessionMarkup(line, screen)}</div>${countersMarkup(line, screen, { desk: true })}`
     + `<p class="g-player-edit__sppnote">${escapeHtml(t("teamPlayer.edit.sppNote"))}</p></section>`;
@@ -122,12 +123,13 @@ export function editSheetMarkup({ line, lines, screen, sheet }) {
   })}${renderTextField({ id: EDIT_FIELDS.name, name: "name", label: t("teamPlayer.edit.name"), value: form.name, invalid: named === "name", autocomplete: "off", describedBy: NOTE_ID })}</div>`;
   const words = wrong ? refusalWordsOf("teamPlayer", wrong) : t("teamPlayer.edit.note");
   const note = `<p class="${classNames("g-player-edit__note", wrong && "g-player-edit__note--bad")}" id="${NOTE_ID}" role="status">${escapeHtml(words)}</p>`;
-  const captain = renderToggle({
+  const identityOnly = screen.closing && !adminEditor(screen);
+  const captain = identityOnly ? "" : renderToggle({
     key: CAPTAIN_TOGGLE, label: t("teamPlayer.edit.captain"), caption: captainWords(line, lines, form.captain), checked: form.captain, leadHtml: captainMarkMarkup(),
   });
   const prep = screen.mode.kind === "prep" ? `<p class="g-player-sheet__prep">${escapeHtml(prepResetWords())}</p>` : "";
   const alert = refusal ? `<p class="g-player-sheet__refusal" role="alert">${escapeHtml(refusal)}</p>` : "";
-  const fix = fixLineMarkup(line, reason || (changed ? t("teamPlayer.fix.saveFirst") : ""), screen.admin);
+  const fix = identityOnly ? "" : fixLineMarkup(line, reason || (changed ? t("teamPlayer.fix.saveFirst") : ""), adminEditor(screen));
   return renderSheet({
     id: EDIT_SHEET,
     className: PLAYER_FRAME,
@@ -136,7 +138,7 @@ export function editSheetMarkup({ line, lines, screen, sheet }) {
     sub: t("teamPlayer.edit.sub", { position: line.position, race: raceTitleOf(screen.team.baseTeamSlug) }),
     bodyHtml: `${fields}${note}${captain}${sppMarkup(line, screen)}${prep}${alert}${fix}`,
     footStartHtml: renderButton({ label: t("teamPlayer.edit.cancel"), data: { editKeep: true } }),
-    footHtml: footButton({ label: t("teamPlayer.edit.save"), kind: "primary", data: { editSave: true }, disabled: !reason && (Boolean(wrong) || !changed), reason }),
+    footHtml: footButton({ label: t("teamPlayer.edit.save"), kind: "primary", data: { editSave: true }, busy: Boolean(sheet.sending && screen.closing), disabled: !reason && (Boolean(wrong) || !changed), reason }),
   });
 }
 

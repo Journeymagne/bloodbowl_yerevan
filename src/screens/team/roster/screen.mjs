@@ -71,7 +71,12 @@ export const reading = (visit) => visit.answered !== visit.reads;
  * (stage 12, admin-block.mjs: the same reason); another device's save to settle.
  */
 export function lockOf(teamId, save, visit, mode) {
-  if (visit.team?.heldSeasonId) return t("graduation.held");
+  if (visit.team?.heldSeasonId) {
+    const phase = visit.closing?.status ?? visit.team.heldPhase;
+    if (phase === "grading") return t("graduation.limited");
+    if (phase === "ready") return t("graduation.reopen");
+    return t("graduation.held");
+  }
   if (visit.claimingBye) return t("teamRoster.bye.saving");
   if (!state.games.loaded || state.games.loading) return t("teamRoster.gamesLoading");
   if (state.games.error) return state.games.error;

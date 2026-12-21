@@ -34,7 +34,7 @@ import { prepResetWords } from "./panel.mjs";
 import { closedMarkup, gaveWords, undoClosed } from "./player-access.mjs";
 import { playerAt, savePlayerSheet, seededSheetOf } from "./player-save.mjs";
 import { editCheck } from "./player-sheets.mjs";
-import { adminForm, adminPlayerMarkup, changeAdminForm } from "./admin-player.mjs";
+import { adminEditor, adminForm, adminPlayerMarkup, changeAdminForm } from "./admin-player.mjs";
 import { fixPlayer, refusalWordsOf } from "./save.mjs";
 import { FIX_SHEET, PLAYER_FRAME, footButton } from "./sheets.mjs";
 
@@ -103,7 +103,7 @@ function fixCheck({ race, draft }, line, form) {
  * @param {import("../../../domain/roster/edits.mjs").PlayerFix} form
  */
 const formOf = (player, admin) => ({ ...fixFormOf(player), ...(admin ? { admin: adminForm(player) } : {}) });
-export const fixChanged = ({ draft, admin }, line, form) => JSON.stringify(form) !== JSON.stringify(formOf(draft.players[line.index], admin));
+export const fixChanged = (screen, line, form) => JSON.stringify(form) !== JSON.stringify(formOf(screen.draft.players[line.index], adminEditor(screen)));
 
 /** A block of the fix: its title over what it holds; one whose single row names it has none ("": the same words twice). */
 function blockMarkup(title, html) {
@@ -236,8 +236,8 @@ export function fixSheetMarkup({ line, screen, sheet }) {
   const fix = fixCheck(screen, line, form);
   const probe = (change) => fixRefusal(screen.race, screen.draft, line.id, { ...form, ...change });
   const blocks = [adminPlayerMarkup(screen, fix, form.admin, fix.refusal?.code === "ADMIN_VALUE"),
-    injuriesMarkup(line, form), statsMarkup(line, fix, form, probe), contractsMarkup(form), favouredMarkup(screen, fix, form), screen.admin ? "" : legacyMarkup(fix, form),
-    advancementsMarkup(line, screen, fixChanged(screen, line, form))];
+    injuriesMarkup(line, form), statsMarkup(line, fix, form, probe), contractsMarkup(form), favouredMarkup(screen, fix, form), adminEditor(screen) ? "" : legacyMarkup(fix, form),
+    screen.closing ? "" : advancementsMarkup(line, screen, fixChanged(screen, line, form))];
   const prep = screen.mode.kind === "prep" ? `<p class="g-player-sheet__prep">${escapeHtml(prepResetWords())}</p>` : "";
   const said = refusal || (fix.refusal && fix.refusal.code !== "ADMIN_VALUE" ? wordsOf(fix.refusal) : "");
   const alert = said ? `<p class="g-player-sheet__refusal" role="alert">${escapeHtml(said)}</p>` : "";
@@ -246,11 +246,11 @@ export function fixSheetMarkup({ line, screen, sheet }) {
     id: FIX_SHEET,
     className: PLAYER_FRAME,
     at: 120,
-    title: screen.admin ? line.name : t("teamPlayer.fix.title"),
-    sub: t(screen.admin ? "teamPlayer.admin.open" : "teamPlayer.fix.sub"),
+    title: adminEditor(screen) ? line.name : t("teamPlayer.fix.title"),
+    sub: t(adminEditor(screen) ? "teamPlayer.admin.open" : "teamPlayer.fix.sub"),
     canGoBack: true,
     bodyHtml: `${blocks.join("")}${valueMarkup(line.value, playerCurrentCost(fix.row, fix.after))}${prep}${alert}`,
-    footHtml: footButton({ label: t("teamPlayer.edit.save"), kind: "primary", data: { fixSave: true }, disabled: !reason && (Boolean(fix.refusal) || !fix.changed), reason }),
+    footHtml: footButton({ label: t("teamPlayer.edit.save"), kind: "primary", data: { fixSave: true }, busy: Boolean(sheet.sending && screen.closing), disabled: !reason && (Boolean(fix.refusal) || !fix.changed), reason }),
   });
 }
 
@@ -299,11 +299,11 @@ export function fixHandlers(saving, lent) {
     onFixOpen: (key) => {
       const { sheet } = visit;
       const player = sheet?.kind === "edit" && sheet.key === key ? playerAt(lent.now, key) : null;
-      if (!player) return;
+      if (!player || (player.where.closing && !adminEditor(player.where))) return;
       const reason = player.reason || (editCheck(player.where.draft, player.line, sheet.form).changed ? t("teamPlayer.fix.saveFirst") : "");
       if (reason) toast(reason);
       else {
-        visit.sheet = { kind: "fix", key, form: formOf(player.stored, player.where.admin), seed: seedOf(player.stored), refusal: "" };
+        visit.sheet = { kind: "fix", key, form: formOf(player.stored, adminEditor(player.where)), seed: seedOf(player.stored), refusal: "" };
         draw();
       }
     },

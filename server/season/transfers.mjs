@@ -1,3 +1,5 @@
+import { applyFix, editPlayer } from "../../src/domain/roster/edits.mjs";
+import { refuseSharedPlayerId } from "../domain/roster.mjs";
 import { redraftStep } from "../../src/domain/redraft.mjs";
 import { serverDie } from "../api/dice-rolls.mjs";
 import { finalAdvance } from "./final-advance.mjs";
@@ -50,6 +52,30 @@ export async function fundNew(db,actor,target,a) {
   await audit(db,target,actor,"fund",r.id,{value});
 }
 
+// Only the closing copy is writable. The book and club are locked and the
+// revision was checked by updateClub before this point.
+function editFinalPlayer(r, a, actor, data) {
+  const { playerId, form } = a;
+  check(typeof playerId === "string" && r.roster.players.some(p => p.id === playerId));
+  refuseSharedPlayerId(r.roster, playerId);
+  check(form && typeof form === "object" && !Array.isArray(form));
+  if (a.type === "grad-edit") {
+    const keys = actor.is_admin ? ["name", "number", "captain"] : ["name", "number"];
+    check(Object.keys(form).every(key => keys.includes(key)));
+    check(typeof form.name === "string" && !form.name.includes("\0") && typeof form.number === "string");
+    check(form.captain === undefined || typeof form.captain === "boolean");
+    const result = editPlayer(r.roster, playerId, form);
+    check(result.applied && result.changed);
+    return;
+  }
+  check(actor.is_admin, "SEASON_LOCKED");
+  const race = data.teams.find(team => team.slug === r.slug);
+  check(race && typeof form.admin?.price === "string");
+  check(Object.keys(form).every(key => ["niggling","lasting","stats","contracts","favoured","dropSkills","admin"].includes(key)));
+  const result = applyFix(race, r.roster, playerId, form);
+  check(result.applied && result.changed);
+}
+
 async function grading(db,book,r,a,actor,data,extra) {
   check(!book.closed_at && ["grading","ready"].includes(r.phase),"SEASON_LOCKED");
   if (a.type==="unlock") {
@@ -58,7 +84,10 @@ async function grading(db,book,r,a,actor,data,extra) {
     return;
   }
   check(r.phase==="grading");
-  if (a.type==="prize") {
+  if (a.type==="grad-edit" || a.type==="grad-fix") {
+    editFinalPlayer(r,a,actor,data);
+    extra.player=a.playerId;
+  } else if (a.type==="prize") {
     check(actor.is_admin);
     extra.reason=seasonLabel(a.reason);
     r.prize=extra.prize=amount(a.amount);

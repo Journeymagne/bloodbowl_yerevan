@@ -25,6 +25,43 @@ function fixture({id,coaches,teams}) {
   return {id,get,club,act,finish,teams,coaches};
 }
 
+test("closing player corrections require ownership, admin rights and the current editable revision", {skip:scratchSkip},
+  ()=>withApiDatabase(async ({client})=>{
+    const a=fixture(await seedSeason(client));
+    await a.act("open");
+    const initial=await a.club(1);
+    const edit={playerId:"p0",form:{number:"42",name:"New name"}};
+    const fix={playerId:"p0",form:{admin:{price:"65",add:["Guard"],remove:[]},stats:{ma:1}}};
+    await a.act("grad-edit",1,edit,409,2);
+    await a.act("grad-edit",1,{...edit,form:{...edit.form,captain:false}},409);
+    await a.act("grad-edit",1,{...edit,form:{...edit.form,stats:{ma:2}}},409);
+    await a.act("grad-edit",1,{...edit,form:{...edit.form,number:"2"}},409);
+    await a.act("grad-edit",1,{...edit,playerId:"missing"},409);
+    await a.act("grad-fix",1,fix,409);
+    await a.act("grad-fix",1,{...fix,form:{...fix.form,stats:{ma:44}}},409,0);
+    await a.act("grad-fix",1,{...fix,form:{admin:{price:"-2",add:[],remove:[]}}},409,0);
+    assert.deepEqual(await a.club(1),initial);
+    await a.act("grad-edit",1,edit);
+    await a.act("grad-fix",1,{...fix,revision:initial.revision},409,0);
+    await a.act("grad-fix",1,fix,200,0);
+    const revised=await a.club(1);
+    const p=revised.roster.players[0];
+    assert.equal(p.name,"New name");
+    assert.equal(p.isCaptain,true);
+    assert.deepEqual(p.spp,initial.roster.players[0].spp);
+    assert.deepEqual(revised.progress,initial.progress);
+    assert.equal(revised.roster.treasury,initial.roster.treasury);
+    assert.equal(p.statMods.ma,1);
+    assert.equal(p.adminEdit.value,65);
+    await a.act("ready",1);
+    await a.act("grad-edit",1,{...edit,form:{name:"Changed",number:"44"}},409);
+    await a.act("grad-fix",1,{...fix,form:{...fix.form,stats:{st:1}}},409,0);
+    await a.act("unlock",1);
+    await a.act("grad-edit",1,{...edit,form:{...edit.form,captain:false}},200,0);
+    assert.equal(Boolean((await a.club(1)).roster.players[0].isCaptain),false);
+    assert.ok((await a.get()).history.some(e=>e.action==="grad-fix"&&e.details.player==="p0"));
+  }));
+
 test("closing gates, one final upgrade, paused through a season and registered once with a stable career", {skip:scratchSkip},
   ()=>withApiDatabase(async ({client})=>{
     const a=fixture(await seedSeason(client));
@@ -45,6 +82,10 @@ test("closing gates, one final upgrade, paused through a season and registered o
     await a.act("ready",1,{},409,2);
     await a.act("award",null,{teamId,title:"Best defence",playerId:"p0"});
     await a.act("grad-take",1,{playerId:"p0",advancementType:"primary",grant:{skill:"Block"}});
+    const edit={playerId:"p0",form:{name:"Renamed",number:"42"}};
+    const fix={playerId:"p0",form:{admin:{price:"65",add:["Guard"],remove:["Block"]},stats:{ma:1}}};
+    await a.act("grad-edit",1,edit);
+    await a.act("grad-fix",1,fix,200,0);
     await a.act("deposit",1,{amount:15});
     await a.act("ready",1);
     await rosterPhase("ready");
@@ -60,6 +101,18 @@ test("closing gates, one final upgrade, paused through a season and registered o
     const before=await readArchive(1);
     assert.equal(before.before.players[0].advancements.length,before.end.players[0].advancements.length+1);
     assert.equal(before.after,null);
+    assert.equal(before.end.players[0].name,"Aram");
+    const edited = roster => {
+      const p=roster.players.find(player=>player.id==="p0");
+      assert.equal(p.name,"Renamed");
+      assert.equal(Number(p.number),42);
+      assert.equal(p.statMods.ma,1);
+      assert.deepEqual(p.adminEdit,{value:65,add:["Guard"],remove:["Block"]});
+      assert.equal(p.archive.value,65);
+    };
+    edited(before.before);
+    await a.act("grad-edit",1,{...edit,form:{name:"Late",number:"44"}},409);
+    await a.act("grad-fix",1,{...fix,form:{...fix.form,stats:{st:1}}},409,0);
     assert.equal((await readArchive(-1)).before.treasury,undefined);
     assert.equal((await a.get("&mode=archive")).awards[0].title,"Best defence");
     await a.act("new-season",null,{name:"Skipped",regularRounds:1});
@@ -102,6 +155,7 @@ test("closing gates, one final upgrade, paused through a season and registered o
     const after=await readArchive(1);
     assert.deepEqual(after.before,before.before);
     assert.deepEqual(after.end,before.end);
+    edited(after.after);
     assert.equal(after.after.players[0].completedContracts,1);
     const entries=(await client.query("SELECT season_id FROM season_entries WHERE saved_team_id=$1",[teamId])).rows;
     assert.deepEqual(new Set(entries.map(r=>r.season_id)),new Set([a.id,target]));

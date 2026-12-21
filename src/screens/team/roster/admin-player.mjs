@@ -4,6 +4,9 @@ import { playerCurrentCost } from "../../../domain/roster/costs.mjs";
 import { canonicalSkillName, skillNamesForPlayer } from "../../../domain/roster/players.mjs";
 import { renderTextField } from "../../../ui/text-field.mjs";
 
+// A commissioner may also be editing their own club from the ordinary roster.
+export const adminEditor = screen => screen.closing ? screen.closing.admin : screen.admin;
+
 export function adminForm(player) {
   const edit = player.adminEdit;
   return { add: edit?.add ?? [], remove: edit?.remove ?? [], price: String(edit?.value ?? "") };
@@ -15,7 +18,7 @@ function choices(data) {
 
 // A starting skill or a recorded advancement can be restored without replaying a roll.
 export function changeAdminForm({ admin }, { where, stored, row }, action, value) {
-  if (!where.admin || !admin) return null;
+  if (!adminEditor(where) || !admin) return null;
   if (action === "price") return { ...admin, price: value };
   const own = skillNamesForPlayer(row, { ...stored, adminEdit: undefined });
   const { add, remove } = admin;
@@ -26,7 +29,7 @@ export function changeAdminForm({ admin }, { where, stored, row }, action, value
 }
 
 export function adminPlayerMarkup(screen, { row, before, after }, admin, invalid) {
-  if (!screen.admin || !admin) return "";
+  if (!adminEditor(screen) || !admin) return "";
   const { price, add, remove } = admin;
   const own = skillNamesForPlayer(row, { ...before, adminEdit: undefined });
   const names = [...new Set([...own, ...add, ...remove])];

@@ -157,7 +157,7 @@ test('the final sheet restores the D8 on a phone, saves the chosen stat and upda
   } finally { releaseCurrentScreen(); }
 });
 
-test('season closing uses the regular roster, keeps non-advancement edits locked and shows the working copy', async () => {
+test('season closing uses the regular roster, allows identity edits until ready and shows the working copy', async () => {
   const { roster } = initial();
   const held = team({ roster, heldSeasonId: 's1', heldPhase: 'grading' });
   coach({ teamAnswer: held, open: 'a#0' });
@@ -174,15 +174,71 @@ test('season closing uses the regular roster, keeps non-advancement edits locked
     assert.match(view.textContent, /Working captain/);
     assert.ok(view.querySelector('[data-player-advance]'));
     assert.notEqual(view.querySelector('[data-player-advance]').getAttribute('aria-disabled'), 'true');
-    assert.equal(view.querySelector('[data-player-edit]').getAttribute('aria-disabled'), 'true');
+    assert.notEqual(view.querySelector('[data-player-edit]').getAttribute('aria-disabled'), 'true');
     assert.equal(view.querySelector('[data-prize="deposit"] input').getAttribute('max'), '30');
     api.reply(key, 200, {club:{...club,status:'ready'}});
     await renderTeamRoster('t1');
     assert.ok(view.querySelector('[data-graduation="unlock"]'));
     assert.equal(view.querySelector('[data-player-advance]').getAttribute('aria-disabled'), 'true');
     assert.equal(view.querySelector('[data-prize]'), null);
+    assert.equal(view.querySelector('[data-player-edit]').getAttribute('aria-disabled'), 'true');
+    assert.match(view.querySelector('[data-player-edit]').getAttribute('title'), /Reopen advancements/);
   } finally { releaseCurrentScreen(); }
 });
+
+for (const admin of [false, true]) {
+  test("final edit writes only to the season copy as " + (admin ? "admin" : "coach"), async () => {
+    const { roster } = initial();
+    const held = team({ roster, heldSeasonId: "s1", heldPhase: "grading" });
+    coach({ teamAnswer: held, open: "a#0" });
+    globalThis.matchMedia = () => ({ matches: !admin });
+    const club = { status: "grading", source: "s1", revision: 3, roster, progress: { waiting: [] }, prize: 0, deposit: 0 };
+    const key = "GET /api/seasons?id=s1&mode=club&team=t1";
+    api.reply(key, 200, { club, admin });
+    api.reply("GET /api/teams/t1/players/a/history", 200, {history:{playerId:"a",matches:[],outside:{}}});
+    const click = selector => fireEvent(view.querySelector(selector), "click");
+    const type = (id, value) => {
+      const field = view.querySelector(id);
+      field.value = value;
+      fireEvent(field, "input");
+    };
+    try {
+      await renderTeamRoster("t1", {playerId:"a"});
+      click("[data-player-edit]");
+      assert.equal(!!view.querySelector("[data-player-fix]"), admin);
+      assert.equal(!!view.querySelector('[data-toggle-key="player-captain"]'), admin);
+      assert.equal(view.querySelector(".g-player-edit__spp"), null);
+      const next = structuredClone(roster);
+      if (admin) {
+        click("[data-player-fix]");
+        type("#admin-player-price", "125");
+        next.players[0].adminEdit = { value: 125, add: [], remove: [] };
+      } else {
+        type("#player-edit-name", "Renamed");
+        type("#player-edit-number", "42");
+        Object.assign(next.players[0], {number:"42",name:"Renamed"});
+      }
+      const gate = api.hold("POST /api/seasons");
+      const selector = admin ? "[data-fix-save]" : "[data-edit-save]";
+      click(selector);
+      click(selector);
+      await settle();
+      assert.equal(gate.count, 1);
+      const action = api.calls.find(c => c.key === "POST /api/seasons").body;
+      assert.equal(action.type, admin ? "grad-fix" : "grad-edit");
+      assert.equal(action.playerId, "a");
+      assert.equal(action.revision, 3);
+      if (admin) assert.equal(action.form.admin.price, "125");
+      else assert.deepEqual(action.form, {name:"Renamed",number:"42"});
+      api.reply(key, 200, {club:{...club,roster:next,revision:4},admin});
+      gate.release({status:200,body:{id:"s1"}});
+      await settle();
+      assert.equal(view.querySelector(selector), null);
+      assert.match(view.textContent, admin ? /125k/ : /Renamed/);
+      assert.ok(!api.calls.some(c => c.key.startsWith("PATCH")));
+    } finally { releaseCurrentScreen(); }
+  });
+}
 
 test('a held team links to its season from the ordinary roster and closes purchases, edits and treasury writes', async () => {
   const { manageModel, manageMarkup } = await import('../src/screens/team/manage/index.mjs');

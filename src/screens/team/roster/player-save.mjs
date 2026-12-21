@@ -8,6 +8,7 @@
 import { toast } from "../../../components/toast.mjs";
 import { t } from "../../../core/i18n.mjs";
 import { rowsForTeam } from "../../../domain/roster/values.mjs";
+import { saveClosing } from "./graduation.mjs";
 import { closeSheet } from "./injury.mjs";
 import { editClosed } from "./player-access.mjs";
 
@@ -72,13 +73,14 @@ export function savePlayerSheet(saving, { now, refused }, { kind, check, send })
   const { visit, draw } = saving;
   const { sheet } = visit;
   const player = sheet?.kind === kind ? playerAt(now, sheet.key) : null;
-  if (!player) return;
+  if (!player || sheet.sending) return;
   if (player.reason) {
     toast(player.reason);
     return;
   }
   const { refusal, changed } = check(player, sheet.form);
   if (refusal || !changed) return;
+  if (player.where.closing) return saveFinalSheet(saving, sheet, player.line.id);
   sheet.sending = true;
   let answer;
   try {
@@ -94,4 +96,23 @@ export function savePlayerSheet(saving, { now, refused }, { kind, check, send })
     return;
   }
   closeSheet(saving);
+}
+
+async function saveFinalSheet(saving, sheet, playerId) {
+  const { visit, draw } = saving;
+  const form = structuredClone(sheet.form);
+  if (sheet.kind === "edit" && !visit.closing.admin) delete form.captain;
+  sheet.refusal = "";
+  sheet.sending = true;
+  draw();
+  try {
+    await saveClosing(saving, { type: "grad-" + sheet.kind, playerId, form });
+  } catch (error) {
+    sheet.refusal = error.message;
+  } finally {
+    sheet.sending = false;
+  }
+  if (!visit.here) return;
+  if (visit.sheet === sheet && !sheet.refusal) closeSheet(saving);
+  else draw();
 }

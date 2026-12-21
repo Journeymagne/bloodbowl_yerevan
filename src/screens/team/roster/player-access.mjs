@@ -21,7 +21,7 @@ import { dataAttributes } from "../../../ui/markup.mjs";
  */
 export function editClosed(line, screen) {
   if (screen.mode.kind === "match") return t("teamPlayer.edit.closed");
-  if (screen.lock) return screen.lock;
+  if (screen.lock && screen.closing?.status !== "grading") return screen.lock;
   return line.id ? "" : t("teamPlayer.noId");
 }
 

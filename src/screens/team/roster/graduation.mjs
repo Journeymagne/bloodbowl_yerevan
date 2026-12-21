@@ -34,7 +34,7 @@ export function graduationNotice(screen) {
   const ready = c.status === "ready";
   const action = ready ? "unlock" : "ready";
   const title = ready ? t("wrap.ready") : t("wrap.grading");
-  const note = renderCallout({ title, sub: t(ready ? "wrap.waiting" : "graduation.hint"),
+  const note = renderCallout({ title, sub: t(ready ? "wrap.waiting" : c.admin ? "graduation.adminHint" : "graduation.hint"),
     actionHtml: renderButton({ label: t(`wrap.${action}`), kind: ready ? "outline" : "primary", data: { graduation: action } }) });
   const summary = t("wrap.prize") + " · " + formatMoney(c.prize) + " · " + t("wrap.money",
     { cash: formatMoney(c.roster.treasury), safe: formatMoney(c.roster.coachesSafe) });
@@ -47,7 +47,7 @@ export function graduationNotice(screen) {
 
 // Read the book again after each write. The ordinary roster queue must never
 // persist this working copy, even if the coach leaves while a roll is pending.
-async function save(saving, action) {
+export async function saveClosing(saving, action) {
   const { visit, teamId } = saving;
   const c = visit.closing;
   if (!c || visit.graduating) throw new Error(t("administration.writing"));
@@ -74,7 +74,7 @@ export function wireGraduation(root, saving) {
   const events = listenerGroup(root);
   async function update(action) {
     if (saving.visit.graduating) return;
-    try { await save(saving, action); }
+    try { await saveClosing(saving, action); }
     catch (error) { toast(error.message, { tone: "error" }); }
     saving.draw();
   }
@@ -112,7 +112,7 @@ export function graduationActions(saving, lent) {
   const { visit } = saving;
   async function ask(line, { purpose, category }) {
     try {
-      const club = await save(saving, { type: "grad-roll", playerId: line.id, purpose, category });
+      const club = await saveClosing(saving, { type: "grad-roll", playerId: line.id, purpose, category });
       return { roll: pending(club, line.id) };
     } catch (error) { return { refusal: error.message }; }
   }
@@ -120,7 +120,7 @@ export function graduationActions(saving, lent) {
     const { category, marks, face } = visit.sheet;
     const table = roll?.via === "table" ? { category, marks, face } : {};
     try {
-      const club = await save(saving, { type: "grad-take", playerId: line.id, advancementType: type, grant, roll,
+      const club = await saveClosing(saving, { type: "grad-take", playerId: line.id, advancementType: type, grant, roll,
         ...table, favouredRoll, favouredSkill });
       return { ok: true, ...club.progress.taken.at(-1) };
     } catch (error) { return { refusal: error.message }; }
