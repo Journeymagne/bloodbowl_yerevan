@@ -17,7 +17,7 @@ import { bearerToken, currentUser, hashPassword, hashToken, verifyPassword } fro
 import { pool } from "../db/pool.mjs";
 import { withTransaction } from "../db/transaction.mjs";
 import { httpError, readJson, sendJson } from "../http/responses.mjs";
-import { LOGIN_MIN_LENGTH, PASSWORD_MIN_LENGTH } from "../../src/domain/account.mjs";
+import { LOGIN_MAX_LENGTH, LOGIN_MIN_LENGTH, PASSWORD_MIN_LENGTH, TELEGRAM_MAX_LENGTH } from "../../src/domain/account.mjs";
 
 /**
  * Whether `teamId` is one of `userId`'s own teams. A plain read, on purpose: it takes no lock on the
@@ -172,7 +172,9 @@ async function writeProfile(db, params) {
  *
  * The refusals come in an order, the cheap and the certain before the costly: no session is 401; a
  * login or a new password under their minimum lengths (src/domain/account.mjs) and an empty contact are
- * the 400s they always were, and none of them looks at the current password or counts as a guess; then,
+ * the 400s they always were, and so are a login or a contact over their maximum lengths — one that
+ * changes: a value longer than that, kept from before there was a maximum, is written back as it is, so
+ * its owner can still change the rest. None of them looks at the current password or counts as a guess; then,
  * only when there is a new password, 409 ADMIN_PASSWORD_FROM_ENV for the account the env file keeps
  * (`isEnvAdmin`: its password is the file's, rewritten at every start), before any guess is counted or
  * verified; then 409 ADMIN_PROFILE_FROM_ENV for the same account when the login (other than in letter
@@ -197,7 +199,9 @@ async function updateProfile(request, response) {
   const password = String(body.password ?? "");
 
   if (login.length < LOGIN_MIN_LENGTH) throw httpError(400, "LOGIN_TOO_SHORT");
+  if (login !== user.login && login.length > LOGIN_MAX_LENGTH) throw httpError(400, "LOGIN_TOO_LONG", { limit: LOGIN_MAX_LENGTH });
   if (!telegram) throw httpError(400, "TELEGRAM_REQUIRED");
+  if (telegram !== user.telegram && telegram.length > TELEGRAM_MAX_LENGTH) throw httpError(400, "TELEGRAM_TOO_LONG", { limit: TELEGRAM_MAX_LENGTH });
   if (password && password.length < PASSWORD_MIN_LENGTH) throw httpError(400, "PASSWORD_TOO_SHORT");
   if (password && isEnvAdmin(user)) throw httpError(409, "ADMIN_PASSWORD_FROM_ENV");
   if (changesEnvProfile(user, { login, telegram })) throw httpError(409, "ADMIN_PROFILE_FROM_ENV");

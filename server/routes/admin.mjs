@@ -35,7 +35,7 @@ import {
   publicUser,
   serializeRosterForStorage,
 } from "../api/serializers.mjs";
-import { readTeamBody, writeSavedTeam } from "./teams.mjs";
+import { readTeamBody, refuseLongTeamName, writeSavedTeam } from "./teams.mjs";
 import { handleAdminCoachRoutes, readCoach, readCoachList, userHasSeasonHistory } from "./admin-coaches.mjs";
 import { adminTeamMatches, handleAdminTeamWrites } from "./admin-team.mjs";
 import { teamHasLiveMatch } from "../season/live-match.mjs";
@@ -43,7 +43,7 @@ import { refuseSiteRolls } from "../api/dice-rolls.mjs";
 import { COACH_TEAM_COLUMNS, coachTeam, hasSeasonHistory, hasFriendlyGames, readPublicTeam, userHasFriendlyGames } from "../api/team-queries.mjs";
 import { loadAwaitingGameRows } from "../season/store.mjs";
 import { UUID_SOURCE } from "../api/team-access.mjs";
-import { LOGIN_MIN_LENGTH, PASSWORD_MIN_LENGTH } from "../../src/domain/account.mjs";
+import { LOGIN_MAX_LENGTH, LOGIN_MIN_LENGTH, PASSWORD_MIN_LENGTH } from "../../src/domain/account.mjs";
 
 // The ids these routes take are UUIDs, and nothing else matches: a path that is no UUID is no route (404)
 // rather than a `::uuid` the database refuses (a 500). Postgres reads a UUID in any case, so a self-check
@@ -122,6 +122,8 @@ async function handleAdminUserRoutes(request, response, url) {
     const nextIsAdmin = Object.hasOwn(body, "isAdmin") ? isAdminUser({ is_admin: body.isAdmin }) : isAdminUser(target);
 
     if (login.length < LOGIN_MIN_LENGTH) return sendError(response, 400, "LOGIN_TOO_SHORT");
+    // «Save» sends the login it shows with the rights: one longer than the maximum, from before there was one, stays.
+    if (login !== target.login && login.length > LOGIN_MAX_LENGTH) return sendError(response, 400, "LOGIN_TOO_LONG", { limit: LOGIN_MAX_LENGTH });
     if (password && password.length < PASSWORD_MIN_LENGTH) return sendError(response, 400, "PASSWORD_TOO_SHORT");
     // The env file's administrator keeps the file's password: every start would write it back.
     if (password && isEnvAdmin(target)) return sendError(response, 409, "ADMIN_PASSWORD_FROM_ENV");
@@ -264,6 +266,7 @@ async function handleAdminUserTeamRoutes(request, response, url) {
     if (!user) return sendError(response, 401, "NOT_AUTHORIZED");
     if (!user.is_admin) return sendError(response, 403, "ADMIN_REQUIRED");
     const { name, baseTeamSlug, logoData, roster } = await readTeamBody(request);
+    refuseLongTeamName(name);
     refuseSiteRolls(roster);
     const coach = await pool.query(`SELECT * FROM users WHERE id = $1`, [adminUserTeamsMatch[1]]);
     if (!coach.rows[0]) return sendError(response, 404, "COACH_NOT_FOUND");

@@ -28,7 +28,7 @@ import { onScreenLeave } from "../../core/screen-lifecycle.mjs";
 import { view } from "../../core/view.mjs";
 import { readRegistrationOpen } from "../../data/registration.mjs";
 import { register, sessionFailureText, signIn } from "../../data/session.mjs";
-import { normalizeTelegram, registrationProblems } from "../../domain/account.mjs";
+import { LOGIN_MAX_LENGTH, normalizeTelegram, registrationProblems } from "../../domain/account.mjs";
 import { renderCrest } from "../../shell/crest.mjs";
 import { renderButton } from "../../ui/button.mjs";
 import { renderCallout } from "../../ui/callout.mjs";
@@ -42,6 +42,7 @@ import { renderPasswordMeter } from "./password-meter.mjs";
  */
 export function problemText(code) {
   if (code === "LOGIN_TOO_SHORT") return t("error.LOGIN_TOO_SHORT");
+  if (code === "LOGIN_TOO_LONG") return t("error.LOGIN_TOO_LONG", { limit: LOGIN_MAX_LENGTH });
   if (code === "TELEGRAM_REQUIRED") return t("error.TELEGRAM_REQUIRED");
   if (code === "TELEGRAM_FORMAT") return t("auth.telegramFormat");
   if (code === "PASSWORD_TOO_SHORT") return t("error.PASSWORD_TOO_SHORT");
@@ -52,9 +53,9 @@ export function problemText(code) {
 /** The fields a refusal of the server is about, by its code. */
 function refusedFields(code) {
   if (code === "WRONG_LOGIN_OR_PASSWORD") return ["login", "password"];
-  if (code === "LOGIN_ALREADY_REGISTERED" || code === "LOGIN_TOO_SHORT") return ["login"];
+  if (code === "LOGIN_ALREADY_REGISTERED" || code === "LOGIN_TOO_SHORT" || code === "LOGIN_TOO_LONG") return ["login"];
   if (code === "PASSWORD_TOO_SHORT") return ["password"];
-  if (code === "TELEGRAM_REQUIRED") return ["telegram"];
+  if (code === "TELEGRAM_REQUIRED" || code === "TELEGRAM_TOO_LONG") return ["telegram"];
   return [];
 }
 

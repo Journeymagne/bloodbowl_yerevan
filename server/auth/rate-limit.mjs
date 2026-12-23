@@ -19,6 +19,12 @@
  *
  * Two doors count here, under the same key: signing in, and changing a password, which asks for the
  * current one.
+ *
+ * Registrations are counted here as well, under keys of their own (`registrationKey`): each one hashes a
+ * password, the same cost, and leaves an account behind. There is no login to count them under, so they
+ * are counted by the address the connection came from. Behind a reverse proxy every visitor arrives from
+ * the proxy's address, and the count is then the site's as a whole: a ceiling on how fast accounts can be
+ * made, not a way to tell one visitor from another.
  */
 
 const attemptsByLogin = new Map();
@@ -27,6 +33,9 @@ const DEFAULTS = {
   limit: Number(process.env.LOGIN_ATTEMPT_LIMIT || 10),
   windowMs: Number(process.env.LOGIN_ATTEMPT_WINDOW_MS || 15 * 60 * 1000),
 };
+
+/** How many registrations one address may try in a window: far more than a league signs up at once. */
+const REGISTRATION_LIMIT = Number(process.env.REGISTRATION_ATTEMPT_LIMIT || 20);
 
 /**
  * @param {string} loginKey the attempt key being tried (`attemptKey`: the account's, or the name's when it names nobody)
@@ -94,4 +103,32 @@ export function forgetExpiredLoginAttempts(options = {}) {
     if (at - record.since >= windowMs) attemptsByLogin.delete(key);
   }
   return attemptsByLogin.size;
+}
+
+/**
+ * The key registrations are counted under: the address the connection came from, and one key for every
+ * connection that has none to show. The prefix keeps it apart from the logins' keys (`attemptKey`).
+ *
+ * @param {string} [remoteAddress] `request.socket.remoteAddress`
+ * @returns {string}
+ */
+export function registrationKey(remoteAddress) {
+  return `register:${remoteAddress || "unknown"}`;
+}
+
+/**
+ * Whether one more registration may be tried under `key` now: `checkLoginAttempt`, with the registrations'
+ * own limit and the logins' window.
+ *
+ * @param {string} key what `registrationKey` returned
+ * @param {{now?: () => number, limit?: number, windowMs?: number}} [options]
+ * @returns {{allowed: boolean, retryAfterSeconds: number}}
+ */
+export function checkRegistrationAttempt(key, options = {}) {
+  return checkLoginAttempt(key, { limit: REGISTRATION_LIMIT, ...options });
+}
+
+/** A registration that got as far as its password: counted whether it made an account or not. */
+export function recordRegistrationAttempt(key, options = {}) {
+  recordFailedLogin(key, options);
 }

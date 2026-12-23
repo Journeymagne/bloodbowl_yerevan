@@ -133,9 +133,16 @@ export function errorText(error) {
   return error?.message ?? String(error);
 }
 
+/** The refusals that say when to try again, each with its words for a wait in minutes and for one in seconds. */
+const WAITS = new Map([
+  ["TOO_MANY_LOGIN_ATTEMPTS", { minutes: "auth.tooManyMinutes", seconds: "auth.tooManySeconds" }],
+  ["TOO_MANY_REGISTRATIONS", { minutes: "auth.tooManyAccountsMinutes", seconds: "auth.tooManyAccountsSeconds" }],
+]);
+
 /**
- * A refused request as a sentence, for the writes that sign in, change a password, save a contact or
- * make and delete a team: errorText's, with two exceptions. Too many tries say when to try again: the 429 carries
+ * A refused request as a sentence, for the writes that sign in, register, change a password, save a contact or
+ * make and delete a team: errorText's, with two exceptions. Too many tries, at signing in or at registering, say
+ * when to try again: the 429 carries
  * `retryAfterSeconds`, and the window is a quarter of an hour, so the wait is said in
  * minutes, and in seconds only for its last minute; without the number, "shortly" is all
  * there is to say. And an answer without a code (a proxy's 502 while the server restarts)
@@ -145,6 +152,7 @@ export function errorText(error) {
 export function refusalText(error) {
   if (error?.kind === API_ERROR.HTTP && !error.code) return t("request.noAnswer");
   const seconds = Math.ceil(Number(error?.payload?.retryAfterSeconds));
-  if (error?.code !== "TOO_MANY_LOGIN_ATTEMPTS" || !(seconds > 0)) return errorText(error);
-  return seconds < 60 ? t("auth.tooManySeconds", { seconds }) : t("auth.tooManyMinutes", { minutes: Math.ceil(seconds / 60) });
+  const wait = WAITS.get(error?.code);
+  if (!wait || !(seconds > 0)) return errorText(error);
+  return seconds < 60 ? t(wait.seconds, { seconds }) : t(wait.minutes, { minutes: Math.ceil(seconds / 60) });
 }

@@ -28,6 +28,9 @@ function database({ stage = "active", stored = {}, revision = 4, slug = "teams/h
     log.push({ sql: text, values });
     if (failOn && text.startsWith(failOn)) throw new Error(`${failOn} failed`);
     if (text.includes("FROM sessions")) return { rows: [user] };
+    // A create holds its coach's row and counts the teams he is still building before it writes.
+    if (text.includes("FOR NO KEY UPDATE")) return { rows: [{ is_admin: user.is_admin }] };
+    if (text.includes("AS drafts")) return { rows: [{ drafts: 0 }] };
     if (text.includes("FOR UPDATE")) {
       // The route's own WHERE: this id, and this owner unless the caller is an admin (owner null).
       const [id, ownerId] = values;

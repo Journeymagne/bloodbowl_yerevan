@@ -141,6 +141,22 @@ test("the server's refusals land on the fields they are about", async () => {
   api.assertAnswered();
 });
 
+test("a registration refused for a length says which, on the field it is about; one refused for too many says when to try again", async () => {
+  const form = { ...empty, mode: "register", login: "felstell", password: "qwerty", repeat: "qwerty", telegram: "felstell" };
+  const refuse = (status, code, params = {}, more = {}) => api.reply("POST /api/auth/register", status, { error: { code, params, message: "x" }, ...more });
+  refuse(400, "LOGIN_TOO_LONG", { limit: 64 });
+  assert.deepEqual(await submitAuth(form), { text: "Username must be at most 64 characters.", fields: ["login"] });
+  refuse(400, "TELEGRAM_TOO_LONG", { limit: 100 });
+  assert.deepEqual(await submitAuth(form), { text: "Telegram contact must be at most 100 characters.", fields: ["telegram"] });
+  refuse(429, "TOO_MANY_REGISTRATIONS", {}, { retryAfterSeconds: 899 });
+  assert.deepEqual(await submitAuth(form), { text: "Too many new accounts in a short time. Try again in 15 min.", fields: [] });
+  refuse(429, "TOO_MANY_REGISTRATIONS", {}, { retryAfterSeconds: 30 });
+  assert.deepEqual(await submitAuth(form), { text: "Too many new accounts in a short time. Try again in 30 s.", fields: [] });
+  refuse(429, "TOO_MANY_REGISTRATIONS");
+  assert.deepEqual(await submitAuth(form), { text: "Too many new accounts in a short time. Try again shortly.", fields: [] });
+  api.assertAnswered();
+});
+
 // Task 2 carry (b): a proxy's 502 while the server restarts has no code, and is no lost connection either.
 test("an answer that is no answer says the server did not answer", async () => {
   api.reply("POST /api/auth/login", 502, {});
@@ -201,6 +217,7 @@ test("a sign-in the session refuses straight after is said, and the account made
 test("every rule a registration can break has its words", () => {
   for (const [code, text] of [
     ["LOGIN_TOO_SHORT", "Username must be at least 3 characters."], ["TELEGRAM_REQUIRED", "Telegram contact is required."],
+    ["LOGIN_TOO_LONG", "Username must be at most 64 characters."],
     ["TELEGRAM_FORMAT", "Format: @username, at least 5 characters after @"], ["PASSWORD_TOO_SHORT", "Password must be at least 4 characters."],
     ["PASSWORDS_DIFFER", "Passwords do not match"],
   ]) assert.equal(problemText(code), text, code);

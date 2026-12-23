@@ -12,10 +12,12 @@ import { httpError, readJson, sendJson } from "../http/responses.mjs";
 import { errorPayload } from "../http/errors.mjs";
 import { currentMaintenance } from "../http/maintenance.mjs";
 import { bearerToken, createSession, currentUser, hashPassword, hashToken, verifyPassword } from "../auth/session.mjs";
-import { attemptKey, checkLoginAttempt, clearLoginAttempts, recordFailedLogin } from "../auth/rate-limit.mjs";
+import {
+  attemptKey, checkLoginAttempt, checkRegistrationAttempt, clearLoginAttempts, recordFailedLogin, recordRegistrationAttempt, registrationKey,
+} from "../auth/rate-limit.mjs";
 import { readRegistrationOpen } from "../auth/registration.mjs";
 import { normalizeLogin, publicUser } from "../api/serializers.mjs";
-import { LOGIN_MIN_LENGTH, PASSWORD_MIN_LENGTH } from "../../src/domain/account.mjs";
+import { LOGIN_MAX_LENGTH, LOGIN_MIN_LENGTH, PASSWORD_MIN_LENGTH, TELEGRAM_MAX_LENGTH } from "../../src/domain/account.mjs";
 import { accountUser, handleAccountRoutes } from "./account.mjs";
 
 /** Answer, and say the request is handled — the chain stops at the first true. */
@@ -69,7 +71,9 @@ async function signIn(request, response) {
  *
  * Refused first, before the body is read, when an administrator has closed registration (403
  * REGISTRATION_CLOSED, server/auth/registration.mjs): a closed door says nothing about the form or about
- * which logins are taken. Then the fields (400), then the login somebody already holds (409).
+ * which logins are taken. Then the fields (400); then too many registrations from one address (429 with
+ * the wait, server/auth/rate-limit.mjs), asked before the password is hashed, as a sign-in's guesses are —
+ * a form refused for its fields costs nothing and is not counted; then the login somebody already holds (409).
  *
  * @returns {Promise<boolean>} true: the request is answered
  */
@@ -83,8 +87,15 @@ async function signUp(request, response) {
   const loginKey = normalizeLogin(login);
 
   if (login.length < LOGIN_MIN_LENGTH) return sendError(response, 400, "LOGIN_TOO_SHORT");
+  if (login.length > LOGIN_MAX_LENGTH) return sendError(response, 400, "LOGIN_TOO_LONG", { limit: LOGIN_MAX_LENGTH });
   if (password.length < PASSWORD_MIN_LENGTH) return sendError(response, 400, "PASSWORD_TOO_SHORT");
   if (!telegram) return sendError(response, 400, "TELEGRAM_REQUIRED");
+  if (telegram.length > TELEGRAM_MAX_LENGTH) return sendError(response, 400, "TELEGRAM_TOO_LONG", { limit: TELEGRAM_MAX_LENGTH });
+
+  const key = registrationKey(request.socket?.remoteAddress);
+  const attempt = checkRegistrationAttempt(key);
+  if (!attempt.allowed) throw httpError(429, "TOO_MANY_REGISTRATIONS", {}, { retryAfterSeconds: attempt.retryAfterSeconds });
+  recordRegistrationAttempt(key);
 
   const passwordHash = hashPassword(password);
   const result = await pool.query(

@@ -11,6 +11,10 @@
 
 /** A login is at least this many characters, after trimming. */
 export const LOGIN_MIN_LENGTH = 3;
+/** And at most this many. */
+export const LOGIN_MAX_LENGTH = 64;
+/** A Telegram contact is at most this many characters, after trimming: the server's limit, far above the forms' format. */
+export const TELEGRAM_MAX_LENGTH = 100;
 /** A password is at least this many characters, as typed (the server does not trim it). */
 export const PASSWORD_MIN_LENGTH = 4;
 /** From this length a password is shown as strong; below it, as short of the best. */
@@ -69,13 +73,15 @@ export function passwordStrength(password) {
  * so `{}` is a form the server will take.
  *
  * @param {{login?: unknown, telegram?: unknown, password?: unknown, repeat?: unknown}} form as typed
- * @returns {{login?: "LOGIN_TOO_SHORT", telegram?: "TELEGRAM_REQUIRED"|"TELEGRAM_FORMAT",
+ * @returns {{login?: "LOGIN_TOO_SHORT"|"LOGIN_TOO_LONG", telegram?: "TELEGRAM_REQUIRED"|"TELEGRAM_FORMAT",
  *   password?: "PASSWORD_TOO_SHORT", repeat?: "PASSWORDS_DIFFER"}}
  */
 export function registrationProblems({ login, telegram, password, repeat }) {
   const problems = {};
   const typed = String(password ?? ""), again = String(repeat ?? "");
-  if (String(login ?? "").trim().length < LOGIN_MIN_LENGTH) problems.login = "LOGIN_TOO_SHORT";
+  const name = String(login ?? "").trim();
+  if (name.length < LOGIN_MIN_LENGTH) problems.login = "LOGIN_TOO_SHORT";
+  else if (name.length > LOGIN_MAX_LENGTH) problems.login = "LOGIN_TOO_LONG";
   const contact = telegramProblem(telegram);
   if (contact) problems.telegram = contact;
   if (typed.length < PASSWORD_MIN_LENGTH) problems.password = "PASSWORD_TOO_SHORT";

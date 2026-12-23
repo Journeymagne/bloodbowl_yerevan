@@ -7,8 +7,8 @@
       "scripts"
     ],
     "maxFunctions": 0,
-    "maxUnusedImports": 6,
-    "_note": "maxUnusedImports came in with stage 09b's fix wave at 18: named imports nothing in their module uses, every one in a file the stage did not touch (server/routes and others; npm run check:dead-code lists them). Stage 12 took it to 8 once its lanes were merged — the 2.x roster editor's, the 2.x season's and administration's went with them. Lower it as they go. Stage 13 took it to 6 (Task 25) once Tasks 3 and 7 had dropped the last two in src (`patch`, `dataAttributes`); the six left are all in server/, which stage 13 does not change."
+    "maxUnusedImports": 5,
+    "_note": "maxUnusedImports came in with stage 09b's fix wave at 18: named imports nothing in their module uses, every one in a file the stage did not touch (server/routes and others; npm run check:dead-code lists them). Stage 12 took it to 8 once its lanes were merged — the 2.x roster editor's, the 2.x season's and administration's went with them. Lower it as they go. Stage 13 took it to 6 (Task 25) once Tasks 3 and 7 had dropped the last two in src (`patch`, `dataAttributes`); the six left are all in server/, which stage 13 does not change. The review hardening took it to 5: `httpError` in server/routes/auth.mjs is used now (the registration limit's 429)."
   },
   "structure": {
     "roots": [
