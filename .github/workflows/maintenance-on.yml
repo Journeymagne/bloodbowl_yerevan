@@ -25,6 +25,8 @@ concurrency:
 jobs:
   close:
     runs-on: ubuntu-latest
+    # The same environment as the deploy: it holds the server's address and key (DEPLOYMENT.md, "GitHub secrets").
+    environment: production
     steps:
       # Read on the runner, so a slip ends here and the site is not touched. The
       # server's command checks the time again and refuses one already past.
@@ -61,7 +63,7 @@ jobs:
           fi
 
       - name: Turn maintenance on
-        uses: appleboy/ssh-action@v1
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
         env:
           KIND: ${{ inputs.kind }}
           ENDS: ${{ steps.ends.outputs.ends }}

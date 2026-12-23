@@ -132,12 +132,12 @@ GATA_TEST_DATABASE_URL=postgres://gata_admin:…@localhost:5437/gata_league npm 
 npm run i18n:check # EN/RU page parity and the glossary; English that skipped t()
 ```
 
-The database tests (migrations, and SQL a fake client cannot check) run only when GATA_TEST_DATABASE_URL names a local Postgres. Each one creates its own gata_test_* database from template0 and drops it afterwards; the database in the URL is never opened. Without the variable they are skipped.
+The database tests (migrations, and SQL a fake client cannot check) run only when GATA_TEST_DATABASE_URL names a local Postgres. Each one creates its own gata_test_* database from template0 and drops it afterwards; the database in the URL is never opened. Without the variable they are skipped. A pull request runs all of it, the database tests included, on GitHub (`.github/workflows/test.yml`), and so does every deploy before it starts.
 
 Smoke checks, each against a running server on this machine (`npm run build` first: they read the built rules). Each makes its own fixtures:
 
 ```bash
-npm run smoke              # the API and static exposure; APP_URL (default http://localhost:3002)
+npm run smoke              # the API and static exposure; APP_URL (default http://localhost:3002); registers an account, so registration must be open
 npm run smoke:pre-match    # the preparation
 npm run smoke:friendly     # challenges and a friendly
 npm run smoke:post-match   # the post-match

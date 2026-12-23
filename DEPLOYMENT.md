@@ -179,11 +179,53 @@ If this key is ever rotated, generate a new keypair, add the public half
 to the server's `authorized_keys`, and update the `SSH_PRIVATE_KEY`
 secret with `gh secret set SSH_PRIVATE_KEY -R Journeymagne/bloodbowl_yerevan < path/to/key`.
 
+The deploy and the two maintenance workflows run in a GitHub environment named
+`production` (`environment: production` on each job). Until that environment is
+set up it changes nothing: GitHub creates it empty on the first run, and the jobs
+go on reading the two repository secrets above. Setting it up is what lets the
+repository say which runs may reach the server (Settings → Environments →
+`production`):
+
+1. **Deployment branches and tags** → *Selected branches and tags* → `main`. A
+   run started from another branch then stops before its job is given the
+   environment's secrets.
+2. **Required reviewers** (optional): with one, every deploy and every
+   maintenance switch waits for an approval.
+3. Add `SERVER_HOST` and `SSH_PRIVATE_KEY` as **environment secrets** of
+   `production`, check that a deploy still goes through, then delete the two
+   repository secrets. The rules above guard only the environment's own
+   secrets, so the repository copies have to go for them to matter.
+   `gh secret set SSH_PRIVATE_KEY --env production -R Journeymagne/bloodbowl_yerevan < path/to/key`
+   writes the environment's copy.
+
+After that a workflow on any other branch (a diagnostic one, for instance) no
+longer reaches the server. Run it from `main`, or add its branch to the
+environment's list for as long as it is needed.
+
+The actions the workflows use are pinned to full commit ids, with the version
+in a comment beside each. To move to a newer version, replace the id and the
+comment together.
+
 ### Ongoing deploys
 
-Every push to `main` runs `.github/workflows/deploy.yml`, which pulls,
-rebuilds, applies any outstanding migrations, and restarts the
-`bloodbowl-league` pm2 process automatically.
+Every push to `main` runs `.github/workflows/deploy.yml`. It first runs the
+repository's checks (`.github/workflows/test.yml`, the same a pull request
+gets: the build, `npm run check`, `npm run i18n:check` and `npm test` with a
+PostgreSQL 16 beside it, so the database tests run too). Only when they pass
+does the deploy job pull, rebuild, apply any outstanding migrations, and
+restart the `bloodbowl-league` pm2 process.
+
+The deploy brings exactly the commit that was tested. If `main` has moved on by
+the time the job reaches the server, it leaves the site alone and says so in
+its log: the newer push has a run of its own, which tests that commit and
+brings it. Deploys never overlap: a second one waits for the first to finish.
+To deploy the current `main` again by hand, run the workflow on `main`
+(Actions → Deploy → Run workflow); re-running an older run deploys nothing once
+`main` has moved past its commit.
+
+If `npm install` or the build fails on the server, the workflow puts the
+previous code back on disk and builds it again before it fails the job, so the
+running server is left with the build it started with, not a half-made one.
 
 The deploy runs `npm run deploy:migrate` rather than `npm run db:migrate`.
 When migrations are outstanding it first takes a labelled dump,
@@ -223,7 +265,9 @@ The endpoint answers 200 even while maintenance mode is on, so `maintenance` mus
 Also open `https://bloodbowlyerevan.shitpostsoftware.com/` in a browser, confirm the
 site renders with a valid TLS certificate, then register a test account
 and save a team to confirm the Postgres-backed API path works
-end-to-end.
+end-to-end. While registration is closed («Administration → Coaches»), sign in
+with an existing account instead, or make the test account there with
+«+ Coach with a team».
 
 ## Database Backups
 
@@ -670,6 +714,9 @@ The owner posts in the league's Telegram; Claude drafts the text. It gives:
    `0600` file under `output/` that is only ever `source`d, never printed. The same values start that
    server and let `rehearsal:transitions -- --finish` sign in. Without `SMOKE_BASE_URL` the match smokes
    go to their own defaults (3003, and 3002 for `smoke:post-match`), not to the 3.0 server.
+   `npm run smoke` and the transitions seed register accounts: a dump taken while registration was
+   closed restores it closed, and they are refused (403 `REGISTRATION_CLOSED`) until an administrator
+   opens it on that server («Administration → Coaches»).
 3. **The pull request.** `redesign → main` is green and has no conflicts.
 4. **Rosters over 14 players (M2), on the same dump:**
 
