@@ -1,5 +1,6 @@
-import test from "node:test";
+import test, { mock } from "node:test";
 import assert from "node:assert/strict";
+import crypto from "node:crypto";
 
 import { checkRegistrationAttempt, clearLoginAttempts, recordRegistrationAttempt, registrationKey } from "../server/auth/rate-limit.mjs";
 import { callApi, withApiDatabase } from "./helpers/api-db.mjs";
@@ -50,4 +51,20 @@ test("registrations are counted by the address the connection came from", db, ()
   for (let n = 0; n < 20; n += 1) assert.equal((await register(n, {}, { address: busy })).status, 201, `registration ${n + 1}`);
   assert.equal((await register(20, {}, { address: busy })).status, 429);
   assert.equal((await register(20, {}, { address: quiet })).status, 201, "another address has a count of its own");
+}));
+
+test("a registration over the limit is refused before its password is hashed", db, () => withApiDatabase(async () => {
+  const key = registrationKey(undefined);
+  clearLoginAttempts(key);
+  const hashing = mock.method(crypto, "scryptSync");
+  try {
+    assert.equal((await register(0)).status, 201);
+    assert.equal(hashing.mock.callCount(), 1, "one that is let through hashes its password");
+    for (let n = 1; n < 20; n += 1) recordRegistrationAttempt(key);
+    assert.equal((await register(1)).status, 429);
+    assert.equal(hashing.mock.callCount(), 1, "one that is refused costs the server no hashing");
+  } finally {
+    hashing.mock.restore();
+    clearLoginAttempts(key);
+  }
 }));

@@ -8,6 +8,7 @@
  */
 import { isDeepStrictEqual } from "node:util";
 import { pool } from "../db/pool.mjs";
+import { positiveIntegerFromEnv } from "../config/env-number.mjs";
 import { validAdminEdit } from "../../src/domain/roster/admin-edit.mjs";
 import { withTransaction } from "../db/transaction.mjs";
 import { claimBye, PENDING_FINALS_BYES } from "../finals/bye.mjs";
@@ -44,7 +45,7 @@ export function refuseLongTeamName(name) {
 }
 
 /** How many teams a coach may have in the build (`draft`) at a time. */
-const DRAFT_TEAMS_LIMIT = Number(process.env.DRAFT_TEAMS_PER_COACH_LIMIT || 12);
+const DRAFT_TEAMS_LIMIT = positiveIntegerFromEnv("DRAFT_TEAMS_PER_COACH_LIMIT", 12);
 
 const TEAM = new RegExp(`^/api/teams/(${UUID_SOURCE})$`, "i");
 const FINALS_BYE = new RegExp(`^/api/teams/(${UUID_SOURCE})/finals-bye/(${UUID_SOURCE})$`, "i");

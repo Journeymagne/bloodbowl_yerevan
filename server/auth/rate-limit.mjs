@@ -27,6 +27,8 @@
  * made, not a way to tell one visitor from another.
  */
 
+import { positiveIntegerFromEnv } from "../config/env-number.mjs";
+
 const attemptsByLogin = new Map();
 
 const DEFAULTS = {
@@ -35,7 +37,7 @@ const DEFAULTS = {
 };
 
 /** How many registrations one address may try in a window: far more than a league signs up at once. */
-const REGISTRATION_LIMIT = Number(process.env.REGISTRATION_ATTEMPT_LIMIT || 20);
+const REGISTRATION_LIMIT = positiveIntegerFromEnv("REGISTRATION_ATTEMPT_LIMIT", 20);
 
 /**
  * @param {string} loginKey the attempt key being tried (`attemptKey`: the account's, or the name's when it names nobody)

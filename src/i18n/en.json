@@ -668,7 +668,7 @@
   "error.TEAM_REQUIRED": "Team is required.",
   "error.TELEGRAM_REQUIRED": "Telegram contact is required.",
   "error.TELEGRAM_TOO_LONG": "Telegram contact must be at most {limit} characters.",
-  "error.TOO_MANY_DRAFT_TEAMS": "No more than {limit} draft teams at a time. Delete one you no longer need to start another.",
+  "error.TOO_MANY_DRAFT_TEAMS": "No more than {limit} draft teams at a time. Delete one you no longer need to start another, or ask the league administrator.",
   "error.TOO_MANY_LOGIN_ATTEMPTS": "Too many attempts for this username. Try again shortly.",
   "error.TOO_MANY_REGISTRATIONS": "Too many new accounts in a short time. Try again shortly.",
   "error.USER_NOT_FOUND": "User not found.",
