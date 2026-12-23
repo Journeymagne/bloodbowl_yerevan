@@ -168,6 +168,12 @@
 .g-auth__alert:empty { margin-bottom: calc(-1 * var(--space-14)); }
 
 /*
+ * «Registration is closed», in the form's place. It is given the focus the form held, which a script does and a
+ * key cannot: the ring that says where the keyboard is belongs to things a coach can act on.
+ */
+.g-auth__closed:focus { outline: none; }
+
+/*
  * Show password: a word at the end of the label's line, with the tap target of a button. Its
  * 44px overhang the input below, so it sits above it: the lower part still takes the press.
  */

@@ -46,6 +46,12 @@
  *                                 (409); else he and his teams go: `{ok: true}`.
  *   DELETE /api/admin/teams/:id        a team of the administration's coaches: TEAM_IN_SEASON_CANNOT_BE_DELETED,
  *                                 TEAM_IN_FRIENDLY_GAMES (409); else it goes: `{ok: true, ownerId}`.
+ *   PATCH  /api/admin/registration     `{open}`, true or false (400 FIELD_INVALID `open` otherwise): the switch of
+ *                                 registration, open when the mock starts; `{open}` as stored. `GET /api/admin/users`
+ *                                 says where it stands (`registrationOpen`), and so does `GET /api/auth/registration`,
+ *                                 `{open}`, to anyone — the one route here that is not the admin's: the sign-in page asks
+ *                                 it. The mock's `POST /api/auth/register` (mock-api.mjs) is not refused when it is
+ *                                 closed: the page draws no form to send.
  *   Any other write of the season (`/api/season/admin/…`) answers the season as it is (`seasonBundle`), and any write of
  *   a team (PATCH /api/admin/teams/:id, its treasury, a death and its undo, a fallen player added afterwards,
  *   POST /api/teams/:id/activate) the team as it is — `{team}`, `{team, entry: null}`, 201 `{team, fallen}`, `{team}`,
@@ -150,7 +156,7 @@ function worldOf(mock) {
   if (!worlds.has(mock)) {
     const coaches = [...structuredClone(COACHES), { ...NEWCOMER.owner, managedByServer: false, lastLoginAt: null }];
     const holdings = [...HOLDINGS.map(([ownerId, team]) => ({ ownerId, team: structuredClone(team) })), { ownerId: NEWCOMER.owner.id, team: NEWCOMER.team }];
-    worlds.set(mock, { coaches, holdings, made: 0 });
+    worlds.set(mock, { coaches, holdings, made: 0, registrationOpen: true });
   }
   return worlds.get(mock);
 }
@@ -326,8 +332,16 @@ const TEAM_READ = /^\/api\/teams\/([^/]+)\/(events|fallen|rolls|players\/([^/]+)
 /** `/api/admin/users…`: the list, a coach's page, his password, his teams, his account and his delete. */
 async function answerCoaches(request, pathname, mock, world) {
   const { method } = request;
-  if (pathname === "/api/admin/users" && method === "GET") return mock.reply({ users: world.coaches.map((coach) => listRow(world, coach)) });
+  if (pathname === "/api/admin/users" && method === "GET") {
+    return mock.reply({ users: world.coaches.map((coach) => listRow(world, coach)), registrationOpen: world.registrationOpen });
+  }
   if (pathname === "/api/admin/coaches" && method === "POST") return makeCoach(world, await mock.readBody(request), mock);
+  if (pathname === "/api/admin/registration" && method === "PATCH") {
+    const { open } = await mock.readBody(request);
+    if (typeof open !== "boolean") return mock.refuse(400, "FIELD_INVALID", { field: "open" });
+    world.registrationOpen = open;
+    return mock.reply({ open });
+  }
   const [, id, tail] = pathname.match(USER) ?? [];
   if (!id) return null;
   const coach = world.coaches.find((item) => item.id === decodeURIComponent(id));
@@ -381,6 +395,8 @@ function answerTeamReads(request, pathname, mock, world) {
  * @returns {Promise<{status: number, payload: object}|null>} null for a route that is not this module's
  */
 export async function answerAdmin(request, pathname, mock) {
+  // Where the switch of registration stands is said to anyone: the sign-in page asks before it draws its form.
+  if (pathname === "/api/auth/registration" && request.method === "GET") return mock.reply({ open: worldOf(mock).registrationOpen });
   const admins = pathname.startsWith("/api/admin/") || pathname.startsWith("/api/season/admin/") || (request.method === "POST" && ACTIVATE.test(pathname));
   if (!mock.user.isAdmin) return admins ? mock.refuse(403, "ADMIN_REQUIRED") : null;
   const world = worldOf(mock);

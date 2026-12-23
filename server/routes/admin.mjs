@@ -26,6 +26,7 @@ import {
   hashPassword,
 } from "../auth/session.mjs";
 import { changesEnvProfile, isEnvAdmin } from "../auth/admin-account.mjs";
+import { readRegistrationOpen } from "../auth/registration.mjs";
 import {
   isAdminUser,
   normalizeLogin,
@@ -75,7 +76,8 @@ export async function handleAdminRoutes(request, response, url) {
     const user = await currentUser(request);
     if (!user) return sendError(response, 401, "NOT_AUTHORIZED");
     if (!user.is_admin) return sendError(response, 403, "ADMIN_REQUIRED");
-    return send(response, 200, { users: await readCoachList(pool) });
+    // With the coaches, whether newcomers may still register themselves: «Coaches» draws the switch from it.
+    return send(response, 200, { users: await readCoachList(pool), registrationOpen: await readRegistrationOpen(pool) });
   }
 
   return handleAdminUserRoutes(request, response, url);

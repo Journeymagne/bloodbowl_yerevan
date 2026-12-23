@@ -254,10 +254,13 @@ const input = (id, value) => {
 const submitButton = () => view.querySelector('[data-auth-form] button[type="submit"]');
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 const posts = (path) => api.calls.filter((call) => call.key === `POST ${path}`).length;
-function signingIn(hash = "#/login") {
+/** The screen at `hash`, on a site whose registration is `registration`: open, closed, or — with null — not saying. */
+function signingIn(hash = "#/login", registration = { open: true }) {
   api.reset();
   state.auth.currentUser = null;
   globalThis.location.hash = hash;
+  if (registration) api.reply("GET /api/auth/registration", 200, registration);
+  else api.fail("GET /api/auth/registration");
   renderLogin(hash === "#/register" ? "register" : "login");
 }
 function leaveTo(hash) {
@@ -285,6 +288,7 @@ test("typing is kept between redraws, Show and the password help answer a click,
 
   // The switch is a link: the router draws the other mode, and what was typed goes with the coach.
   leaveTo("#/register");
+  api.reply("GET /api/auth/registration", 200, { open: true });
   renderLogin("register");
   assert.equal(view.querySelector("#auth-login").getAttribute("value"), "felstell");
   assert.equal(view.querySelector("#auth-password").getAttribute("value"), "secret");
@@ -302,13 +306,11 @@ test("typing is kept between redraws, Show and the password help answer a click,
 });
 
 test("a registration that breaks a rule is told so on its fields and sends nothing", () => {
-  api.reset();
-  globalThis.location.hash = "#/register";
-  renderLogin("register");
+  signingIn("#/register");
   input("auth-login", "ab");
   assert.equal(view.querySelector(".g-field__error"), null, "nothing is said before the first try");
   fireEvent(view.querySelector("[data-auth-form]"), "submit");
-  assert.equal(api.calls.length, 0);
+  assert.deepEqual(api.calls.map(({ key }) => key), ["GET /api/auth/registration"], "the tab asked whether the site is open, and the form sent nothing");
   assert.equal(view.querySelector("#auth-login-error").textContent, "Username must be at least 3 characters.");
   assert.equal(document.activeElement, view.querySelector("#auth-login"), "the first field to fix has the focus");
   leaveTo("#/ref");
@@ -492,4 +494,101 @@ test("the league's name on the sign-in screen is the one the dictionary gives", 
   } finally {
     setDictionaries({ en, ru });
   }
+});
+
+// ---------------------------------------------------------------------------
+// Registration an administrator closed (server/auth/registration.mjs)
+// ---------------------------------------------------------------------------
+
+const CLOSED = ["Registration is closed", "The league admin adds new coaches for now. Message them on Telegram and they will create your account."];
+const closedWords = (root) => [root.querySelector("[data-auth-closed] .g-callout__title")?.textContent, root.querySelector("[data-auth-closed] .g-callout__sub")?.textContent];
+
+test("a closed registration is said in place of its form, with whom to write to, and signing in is as it was", () => {
+  const closed = mount(loginMarkup({ ...empty, mode: "register", closed: true }));
+  assert.ok(!closed.querySelector("[data-auth-form]"), "no form for an account nobody will make");
+  assert.ok(!closed.querySelector("input"), "nor a field");
+  assert.equal(closed.querySelector("h1").textContent, "Coach registration");
+  assert.deepEqual(closedWords(closed), CLOSED);
+  assert.equal(closed.querySelector('[aria-current="page"]').getAttribute("href"), "#/register", "the tab the coach is on");
+  assert.equal(closed.querySelector(".g-auth__switch a").getAttribute("href"), "#/login", "and the way to sign in under it");
+  assert.ok(!closed.querySelector(".g-auth__note"), "what to do after registering is not said to someone who cannot");
+  assertCspSafe(closed);
+  assertStyled(closed, ...SHEETS);
+
+  const signIn = mount(loginMarkup({ ...empty, closed: true }));
+  assert.ok(signIn.querySelector("[data-auth-form] #auth-login") && signIn.querySelector("#auth-password"), "a coach with an account signs in");
+  assert.ok(!signIn.querySelector("[data-auth-closed]"), "and is told nothing about registration");
+  assert.ok(mount(loginMarkup({ ...empty, mode: "register", closed: false })).querySelector("[data-auth-form] #auth-telegram"), "open: the form");
+
+  initLocale("ru");
+  try {
+    assert.deepEqual(closedWords(mount(loginMarkup({ ...empty, mode: "register", closed: true }))),
+      ["Регистрация закрыта", "Новых тренеров сейчас добавляет администратор лиги. Напишите ему в Telegram, и он создаст вам аккаунт."]);
+  } finally {
+    initLocale("en");
+  }
+});
+
+test("the register tab asks whether the site takes newcomers and draws the form until it is told no; the sign-in tab asks nothing", async () => {
+  signingIn("#/login", { open: false });
+  await settle();
+  assert.deepEqual(api.calls, [], "signing in needs no answer about registration");
+  assert.ok(view.querySelector("[data-auth-form] #auth-password"));
+  leaveTo("#/ref");
+
+  api.reset();
+  globalThis.location.hash = "#/register";
+  const asked = api.hold("GET /api/auth/registration");
+  renderLogin("register");
+  assert.ok(view.querySelector("[data-auth-form] #auth-telegram"), "the form, while the site has not said");
+  input("auth-login", "rookie");
+  view.querySelector("#auth-login").focus();
+  asked.release({ status: 200, body: { open: false } });
+  await settle();
+  assert.ok(!view.querySelector("[data-auth-form]"), "told no, the form goes");
+  assert.deepEqual(closedWords(view), CLOSED);
+  assert.ok(document.activeElement === view.querySelector("[data-auth-closed]"), "the focus the field held is on the words that took its place");
+
+  // Leaving and coming back: what the site said last is what is drawn, and it is asked again.
+  leaveTo("#/ref");
+  signingIn("#/register", { open: true });
+  assert.deepEqual(closedWords(view), CLOSED, "closed, as last heard, until the answer comes");
+  await settle();
+  assert.ok(view.querySelector("[data-auth-form] #auth-telegram"), "open again: the form is back");
+  assert.equal(view.querySelector("#auth-login").getAttribute("value"), "rookie", "with what was typed");
+  leaveTo("#/ref");
+  api.assertAnswered();
+});
+
+test("a site that does not say whether it is open leaves the form: the server refuses, not the page", async () => {
+  for (const answer of [null, {}, { open: "no" }]) {
+    signingIn("#/register", answer);
+    await settle();
+    assert.ok(view.querySelector("[data-auth-form] #auth-telegram"), JSON.stringify(answer));
+    assert.ok(!view.querySelector("[data-auth-closed]"), JSON.stringify(answer));
+    leaveTo("#/ref");
+  }
+});
+
+test("a registration the site refuses as closed puts the words in place of the form", async () => {
+  signingIn("#/register");
+  await settle();
+  input("auth-login", "rookie");
+  input("auth-telegram", "rookie_one");
+  input("auth-password", "secret");
+  input("auth-repeat", "secret");
+  api.reply("POST /api/auth/register", 403, { error: { code: "REGISTRATION_CLOSED", params: {}, message: "x" } });
+  submitButton().focus();
+  fireEvent(view.querySelector("[data-auth-form]"), "submit");
+  await settle();
+  assert.ok(!view.querySelector("[data-auth-form]"), "refused as closed, the form goes");
+  assert.deepEqual(closedWords(view), CLOSED);
+  assert.ok(document.activeElement === view.querySelector("[data-auth-closed]"), "the focus the button held is on the words");
+  assert.equal(posts("/api/auth/register"), 1);
+  // The way to sign in is still a tab away, and open again the form comes back.
+  leaveTo("#/ref");
+  signingIn("#/register", { open: true });
+  await settle();
+  assert.ok(view.querySelector("[data-auth-form]"));
+  leaveTo("#/ref");
 });

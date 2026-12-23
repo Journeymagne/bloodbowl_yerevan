@@ -54,6 +54,15 @@ test("only an administrator moves the switch, and only to true or false", db, ()
   assert.equal((await client.query("SELECT count(*)::int AS n FROM site_settings")).rows[0].n, 1, "the switch is still one row");
 }));
 
+test("the coaches' list tells an administrator where the switch stands", db, () => withApiDatabase(async ({ client }) => {
+  const boss = await seedCoach(client, "sw-boss", { admin: true });
+  const list = () => callApi("GET", "/api/admin/users", { token: boss.token });
+  const open = await list();
+  assert.deepEqual([open.status, open.body.registrationOpen, open.body.users.map((user) => user.login)], [200, true, ["sw-boss"]]);
+  await move(boss.token, { open: false });
+  assert.equal((await list()).body.registrationOpen, false);
+}));
+
 test("a closed site refuses a registration before it reads it, creates nobody, and takes it once reopened", db, () => withApiDatabase(async ({ client }) => {
   const boss = await seedCoach(client, "sw-boss", { admin: true }), coach = await seedCoach(client, "sw-coach");
   assert.deepEqual((await move(boss.token, { open: false })).body, { open: false });
