@@ -36,8 +36,9 @@ function requestUrl(request, port) {
  * @param {(request, response, url: URL) => Promise<unknown>} wiring.handleStatic
  * @returns {(request: import("node:http").IncomingMessage, response: import("node:http").ServerResponse) => Promise<void>}
  *   never rejects: 400 FIELD_INVALID `{ field: "url" }` for an address that is no URL; 500 SERVER_ERROR,
- *   with the error in the log, for anything thrown; and when the answer had already begun, the connection is
- *   closed, since half an answer cannot be taken back
+ *   with the error in the log, for anything thrown; when the answer had already begun, the connection is
+ *   closed, since half an answer cannot be taken back; and an answer that was already complete is left to
+ *   finish, since closing would cut what is still on its way
  */
 export function createRequestListener({ port, answerMaintenance, handleApi, handleStatic }) {
   return async function onRequest(request, response) {
@@ -56,6 +57,7 @@ export function createRequestListener({ port, answerMaintenance, handleApi, hand
       await handleStatic(request, response, url);
     } catch (error) {
       console.error(error);
+      if (response.writableEnded) return;
       if (response.headersSent) response.destroy();
       else sendJson(response, 500, errorPayload("SERVER_ERROR"));
     }

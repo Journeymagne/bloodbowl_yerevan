@@ -127,3 +127,20 @@ test("a handler that throws after its answer began has the connection closed, no
     assert.equal((await send(port, "/")).body, "static");
   });
 });
+
+test("a handler that throws after its answer was complete has the whole answer delivered", async () => {
+  const whole = "all of it. ".repeat(800_000); // more than a socket takes in one go: the tail is still to be written
+  const wiring = handlers({
+    handleApi: async (request, response) => {
+      response.writeHead(200, { "Content-Type": "text/plain", "Content-Length": whole.length });
+      response.end(whole);
+      throw new Error("failed after the answer");
+    },
+  });
+  await withServer(wiring, async (port) => {
+    const { result: answered, logged } = await loggingErrors(() => send(port, "/api/export"));
+    assert.equal(answered.status, 200);
+    assert.equal(answered.body.length, whole.length, "not a byte of a finished answer is cut");
+    assert.equal(logged.length, 1, "what was thrown is still in the log");
+  });
+});
