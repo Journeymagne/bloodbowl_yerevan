@@ -10,15 +10,17 @@ import { pool } from "../db/pool.mjs";
 
 /**
  * @param {{query: Function}} [db] the pool, or a transaction's client
- * @returns {Promise<boolean>} true while anyone may register
+ * @returns {Promise<boolean>} true while anyone may register; a table whose row is gone reads as the site
+ *   before anyone moved the switch, which is open
  */
 export async function readRegistrationOpen(db = pool) {
   const { rows } = await db.query("SELECT coach_registration_open AS open FROM site_settings");
-  return rows[0].open;
+  return rows[0]?.open ?? true;
 }
 
 /**
- * Opens or closes registration; writing the value it already has is not an error.
+ * Opens or closes registration; writing the value it already has is not an error, and a row that is gone
+ * is written back.
  *
  * @param {{query: Function}} db
  * @param {boolean} open
@@ -26,7 +28,9 @@ export async function readRegistrationOpen(db = pool) {
  */
 export async function writeRegistrationOpen(db, open) {
   const { rows } = await db.query(
-    "UPDATE site_settings SET coach_registration_open = $1, updated_at = now() RETURNING coach_registration_open AS open",
+    `INSERT INTO site_settings (coach_registration_open) VALUES ($1)
+     ON CONFLICT (only_row) DO UPDATE SET coach_registration_open = EXCLUDED.coach_registration_open, updated_at = now()
+     RETURNING coach_registration_open AS open`,
     [open],
   );
   return rows[0].open;

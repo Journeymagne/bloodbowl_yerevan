@@ -92,3 +92,18 @@ test("an administrator makes a coach with a team while registration is closed", 
   const signedIn = await callApi("POST", "/api/auth/login", { body: { login: "sw-invited", password: made.body.password } });
   assert.equal(signedIn.status, 200, "and the coach signs in with the password the administrator was given");
 }));
+
+test("a site whose settings row is gone reads as open, and the switch writes the row back", db, () => withApiDatabase(async ({ client }) => {
+  const boss = await seedCoach(client, "sw-boss", { admin: true });
+  await client.query("DELETE FROM site_settings");
+
+  assert.deepEqual(await isOpen(), { open: true }, "no row is the site before anyone moved the switch");
+  assert.equal((await register("sw-heron")).status, 201);
+  const listed = await callApi("GET", "/api/admin/users", { token: boss.token });
+  assert.deepEqual([listed.status, listed.body.registrationOpen], [200, true]);
+
+  assert.deepEqual((await move(boss.token, { open: false })).body, { open: false });
+  assert.deepEqual((await client.query("SELECT only_row, coach_registration_open FROM site_settings")).rows,
+    [{ only_row: true, coach_registration_open: false }]);
+  assert.equal((await register("sw-late")).body.error.code, "REGISTRATION_CLOSED");
+}));
