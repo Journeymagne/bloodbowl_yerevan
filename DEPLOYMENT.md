@@ -219,9 +219,15 @@ The deploy brings exactly the commit that was tested. If `main` has moved on by
 the time the job reaches the server, it leaves the site alone and says so in
 its log: the newer push has a run of its own, which tests that commit and
 brings it. Deploys never overlap: a second one waits for the first to finish.
+GitHub keeps one run waiting, so a run that arrives while another is already
+waiting takes its place, and the Actions page shows the displaced one as
+cancelled. After several pushes in a row, check that the newest commit's run is
+the one that deployed.
+
 To deploy the current `main` again by hand, run the workflow on `main`
 (Actions → Deploy → Run workflow); re-running an older run deploys nothing once
-`main` has moved past its commit.
+`main` has moved past its commit. Started from any other branch, the workflow
+only runs the checks: its deploy job is skipped.
 
 If `npm install` or the build fails on the server, the workflow puts the
 previous code back on disk and builds it again before it fails the job, so the

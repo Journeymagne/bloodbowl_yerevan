@@ -17,13 +17,17 @@ jobs:
 
   deploy:
     needs: test
+    # Only main is deployed. Started by hand from another branch, the workflow runs the
+    # checks above and stops there.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     # The server's address and key are for this environment to hold, and its rules (which
     # branches may deploy, who approves) are set in the repository's settings: DEPLOYMENT.md,
     # "GitHub secrets".
     environment: production
     # One deploy at a time. A second one waits for the first, so two never rewrite the
-    # checkout and rebuild `dist/` together.
+    # checkout and rebuild `dist/` together. GitHub keeps one run waiting: a newer one
+    # takes its place.
     concurrency:
       group: deploy
       cancel-in-progress: false
