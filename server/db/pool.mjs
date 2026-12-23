@@ -37,6 +37,15 @@ function resolveDatabaseUrl() {
 export const databaseUrl = resolveDatabaseUrl();
 export const pool = new Pool({ connectionString: databaseUrl });
 
+// A connection that sits idle in the pool and loses its database — a restart, a failover, a backend ended by
+// hand — is reported here, as an `error` event of the pool, since no query is waiting to be told. An emitter
+// throws an error event nobody listens to, and that throw has no caller: it ended the process. The pool has
+// already dropped the connection by the time it says so, and the next query opens a new one, so the log line
+// is all there is to do.
+pool.on("error", (error) => {
+  console.error(`[db] an idle database connection failed (${error?.code ?? "no code"}): ${error?.message ?? error}`);
+});
+
 /** Host and database only — a connection string carries a password. */
 export function safeDatabaseLabel(value = "") {
   try {
