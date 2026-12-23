@@ -13,6 +13,7 @@ import { errorPayload } from "../http/errors.mjs";
 import { currentMaintenance } from "../http/maintenance.mjs";
 import { bearerToken, createSession, currentUser, hashPassword, hashToken, verifyPassword } from "../auth/session.mjs";
 import { attemptKey, checkLoginAttempt, clearLoginAttempts, recordFailedLogin } from "../auth/rate-limit.mjs";
+import { readRegistrationOpen } from "../auth/registration.mjs";
 import { normalizeLogin, publicUser } from "../api/serializers.mjs";
 import { LOGIN_MIN_LENGTH, PASSWORD_MIN_LENGTH } from "../../src/domain/account.mjs";
 import { accountUser, handleAccountRoutes } from "./account.mjs";
@@ -64,6 +65,44 @@ async function signIn(request, response) {
 }
 
 /**
+ * `POST /api/auth/register {login, password, telegram}` → 201 `{token, user}`: a new coach, signed in.
+ *
+ * Refused first, before the body is read, when an administrator has closed registration (403
+ * REGISTRATION_CLOSED, server/auth/registration.mjs): a closed door says nothing about the form or about
+ * which logins are taken. Then the fields (400), then the login somebody already holds (409).
+ *
+ * @returns {Promise<boolean>} true: the request is answered
+ */
+async function signUp(request, response) {
+  if (!(await readRegistrationOpen())) return sendError(response, 403, "REGISTRATION_CLOSED");
+
+  const body = await readJson(request);
+  const login = String(body.login ?? "").trim();
+  const password = String(body.password ?? "");
+  const telegram = String(body.telegram ?? "").trim();
+  const loginKey = normalizeLogin(login);
+
+  if (login.length < LOGIN_MIN_LENGTH) return sendError(response, 400, "LOGIN_TOO_SHORT");
+  if (password.length < PASSWORD_MIN_LENGTH) return sendError(response, 400, "PASSWORD_TOO_SHORT");
+  if (!telegram) return sendError(response, 400, "TELEGRAM_REQUIRED");
+
+  const passwordHash = hashPassword(password);
+  const result = await pool.query(
+    `INSERT INTO users (login, login_key, telegram, password_hash)
+     VALUES ($1, $2, $3, $4)
+     RETURNING *`,
+    [login, loginKey, telegram, passwordHash],
+  ).catch((error) => {
+    if (error.code === "23505") return null;
+    throw error;
+  });
+  if (!result) return sendError(response, 409, "LOGIN_ALREADY_REGISTERED");
+
+  const token = await createSession(result.rows[0].id);
+  return send(response, 201, { token, user: publicUser(result.rows[0]) });
+}
+
+/**
  * @returns {Promise<boolean>} true when this module answered the request; what it does not answer
  *   it offers last to the signed-in user's own account routes (account.mjs)
  */
@@ -79,32 +118,11 @@ export async function handleAuthRoutes(request, response, url) {
     return send(response, 200, { user: await accountUser(pool, user) });
   }
 
-  if (request.method === "POST" && url.pathname === "/api/auth/register") {
-    const body = await readJson(request);
-    const login = String(body.login ?? "").trim();
-    const password = String(body.password ?? "");
-    const telegram = String(body.telegram ?? "").trim();
-    const loginKey = normalizeLogin(login);
-
-    if (login.length < LOGIN_MIN_LENGTH) return sendError(response, 400, "LOGIN_TOO_SHORT");
-    if (password.length < PASSWORD_MIN_LENGTH) return sendError(response, 400, "PASSWORD_TOO_SHORT");
-    if (!telegram) return sendError(response, 400, "TELEGRAM_REQUIRED");
-
-    const passwordHash = hashPassword(password);
-    const result = await pool.query(
-      `INSERT INTO users (login, login_key, telegram, password_hash)
-       VALUES ($1, $2, $3, $4)
-       RETURNING *`,
-      [login, loginKey, telegram, passwordHash],
-    ).catch((error) => {
-      if (error.code === "23505") return null;
-      throw error;
-    });
-    if (!result) return sendError(response, 409, "LOGIN_ALREADY_REGISTERED");
-
-    const token = await createSession(result.rows[0].id);
-    return send(response, 201, { token, user: publicUser(result.rows[0]) });
+  if (request.method === "GET" && url.pathname === "/api/auth/registration") {
+    return send(response, 200, { open: await readRegistrationOpen() });
   }
+
+  if (request.method === "POST" && url.pathname === "/api/auth/register") return signUp(request, response);
 
   if (request.method === "POST" && url.pathname === "/api/auth/login") return signIn(request, response);
 

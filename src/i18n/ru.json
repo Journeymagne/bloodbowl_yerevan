@@ -636,6 +636,7 @@
   "error.PASSWORD_TOO_SHORT": "Пароль — не короче 4 символов.",
   "error.PLAYER_NOT_FOUND": "Игрок не найден.",
   "error.PROPOSER_CANNOT_CONFIRM": "Результат предложили вы — подтверждает соперник.",
+  "error.REGISTRATION_CLOSED": "Регистрация закрыта. Попросите администратора лиги создать вам аккаунт.",
   "error.RESULT_ALREADY_CONFIRMED": "Этот результат уже подтверждён.",
   "error.RESULT_NOT_TECHNICAL": "Причина есть только у подтверждённого технического результата.",
   "error.RESULT_NEEDS_BOTH_TEAMS": "Укажите тачдауны и травмы обеих команд.",

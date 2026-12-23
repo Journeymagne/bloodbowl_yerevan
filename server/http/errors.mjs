@@ -136,6 +136,7 @@ export const API_ERRORS = Object.freeze({
   PASSWORD_TOO_SHORT: "Password must be at least 4 characters.",
   PLAYER_NOT_FOUND: "Player not found.",
   PROPOSER_CANNOT_CONFIRM: "You proposed this result; your opponent has to confirm it.",
+  REGISTRATION_CLOSED: "Registration is closed. Ask the league admin for an account.",
   RESULT_ALREADY_CONFIRMED: "This result is already confirmed.",
   RESULT_NOT_TECHNICAL: "Only a confirmed technical result has a reason.",
   RESULT_NEEDS_BOTH_TEAMS: "Enter touchdowns and casualties for both teams.",
