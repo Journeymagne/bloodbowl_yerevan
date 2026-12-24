@@ -25,6 +25,12 @@ import { proposeGameResult, respondToGameProposal, updateSeasonPairing } from ".
 import { handlePreparationRoutes } from "./preparation.mjs";
 import { handleChallengeRoutes } from "./challenges.mjs";
 import { handlePostMatchRoutes } from "./post-match.mjs";
+import { UUID_SOURCE } from "../api/team-access.mjs";
+
+// A UUID or no route: an id that is not one never reaches a query, where it would be a server error.
+const TEAM_LOGO = new RegExp(`^/api/team-logos/(${UUID_SOURCE})$`, "i");
+const GAME = new RegExp(`^/api/games/(${UUID_SOURCE})$`, "i");
+const GAME_ACTION = new RegExp(`^/api/games/(${UUID_SOURCE})/(propose|confirm|reject)$`, "i");
 
 /** Answer, and say the request is handled — the chain stops at the first true. */
 function send(response, status, payload) {
@@ -59,7 +65,7 @@ export async function handleGameRoutes(request, response, url) {
     });
   }
 
-  const teamLogoMatch = url.pathname.match(/^\/api\/team-logos\/([0-9a-f-]+)$/i);
+  const teamLogoMatch = url.pathname.match(TEAM_LOGO);
   if (teamLogoMatch && request.method === "GET") {
     const result = await pool.query(
       `SELECT logo_data, updated_at FROM saved_teams WHERE id = $1`,
@@ -81,7 +87,7 @@ export async function handleGameRoutes(request, response, url) {
     return true;
   }
 
-  const gameMatch = url.pathname.match(/^\/api\/games\/([0-9a-f-]+)$/i);
+  const gameMatch = url.pathname.match(GAME);
   if (gameMatch && request.method === "GET") {
     const user = await currentUser(request);
     if (!user) return sendError(response, 401, "NOT_AUTHORIZED");
@@ -103,7 +109,7 @@ export async function handleGameRoutes(request, response, url) {
     return send(response, 200, { game: publicGame(updated, user.id) });
   }
 
-  const gameActionMatch = url.pathname.match(/^\/api\/games\/([0-9a-f-]+)\/(propose|confirm|reject)$/i);
+  const gameActionMatch = url.pathname.match(GAME_ACTION);
   if (gameActionMatch && request.method === "POST") {
     const user = await currentUser(request);
     if (!user) return sendError(response, 401, "NOT_AUTHORIZED");

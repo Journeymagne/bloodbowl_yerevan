@@ -139,6 +139,7 @@ export const API_ERRORS = Object.freeze({
   PROPOSER_CANNOT_CONFIRM: "You proposed this result; your opponent has to confirm it.",
   REGISTRATION_CLOSED: "Registration is closed. Ask the league admin for an account.",
   RESULT_ALREADY_CONFIRMED: "This result is already confirmed.",
+  RESULT_AWAITS_CONFIRMATION: "Your result is waiting for your opponent's answer. You can change it once they have rejected it.",
   RESULT_NOT_TECHNICAL: "Only a confirmed technical result has a reason.",
   RESULT_NEEDS_BOTH_TEAMS: "Enter touchdowns and casualties for both teams.",
   ROSTER_BREAKS_THE_RULES: "This roster breaks the league's rules.",
@@ -157,6 +158,7 @@ export const API_ERRORS = Object.freeze({
   TEAM_IN_SEASON_CANNOT_BE_DELETED:
     "This team has played in a season, so its results belong to other coaches too. It cannot be deleted.",
   TEAM_IN_MATCH: "This team is playing a match: changes to the team wait until after the post-match.",
+  TEAM_HAS_COACH_FUNDS: "Coach's Safe has transfers recorded for this team, so it cannot be deleted.",
   TEAM_SAVED_ELSEWHERE: "This team was saved somewhere else after you opened it.",
   TEAM_NAME_REQUIRED: "Team name is required.",
   TEAM_NAME_TOO_LONG: "Team name must be at most {limit} characters.",

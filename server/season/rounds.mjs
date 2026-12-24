@@ -10,6 +10,7 @@
  */
 import { pool } from "../db/pool.mjs";
 import { httpError } from "../http/responses.mjs";
+import { isUuid } from "../api/team-access.mjs";
 import { pairRound, takeByeEntry } from "./pairing.mjs";
 import { assertCurrentRoundComplete, assertNoDraftRound, computeSeasonStandings, previousOpponentMap, shuffleEntries } from "./scoring.mjs";
 import { loadSeasonEntryRows, loadSeasonPairingRows, loadSeasonRoundRows } from "./store.mjs";
@@ -100,6 +101,8 @@ export async function generateSwissRound(seasonRow) {
 
 export async function validateSeasonEntry(seasonId, entryId, { includeWithdrawn = false } = {}) {
   if (!entryId) return null;
+  // What is not an id names no entry: said here, not by the database, which would call it a server error.
+  if (!isUuid(entryId)) throw httpError(404, "ENTRY_NOT_FOUND");
   const result = await pool.query(
     `SELECT id FROM season_entries WHERE id = $1 AND season_id = $2
        ${includeWithdrawn ? "" : "AND withdrawn_at IS NULL"}`,

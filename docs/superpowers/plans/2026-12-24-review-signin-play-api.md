@@ -146,22 +146,25 @@
 
 ### Задача 5. Отказы вместо ошибок сервера
 
-**Файлы:** маршруты в `server/routes/` (`games.mjs`, `players.mjs`, `challenges.mjs`, `season.mjs`,
-`preparation.mjs`, `teams.mjs`, `admin.mjs`), `server/season/games.mjs`, `server/http/errors.mjs`,
-словари, тесты `test/malformed-ids.test.mjs`, `test/teams-route.test.mjs`, `test/api-chain.test.mjs`.
+**Файлы:** маршруты в `server/routes/` (`games.mjs`, `players.mjs`, `season.mjs`, `preparation.mjs`,
+`teams.mjs`, `admin.mjs`), `server/season/games.mjs`, `rounds.mjs`, `store.mjs`,
+`server/api/team-queries.mjs`, `server/http/errors.mjs`, словари, тесты `test/malformed-ids.test.mjs`,
+`test/team-delete.test.mjs`, `test/result-proposal.test.mjs`.
 
 - Идентификатор в пути, который не UUID, не доходит до базы: маршрут с ним не совпадает
-  (`UUID_SOURCE`, как в `teams.mjs`), ответ 404 `ROUTE_NOT_FOUND`. Идентификатор в теле, который не
-  UUID, — 400 `FIELD_INVALID`.
+  (`UUID_SOURCE`, как в `teams.mjs`), ответ 404 `ROUTE_NOT_FOUND`. Маршруты вызовов уже отвечают на
+  такой идентификатор отказом 400 и остаются как есть.
+- Идентификатор в теле, который не UUID, получает тот же отказ, что и идентификатор, которого нет:
+  404 `SAVED_TEAM_NOT_FOUND` для команды в заявке, 404 `ENTRY_NOT_FOUND` для заявки в паре.
 - `DELETE /api/teams/:id` для команды, которой у тренера нет, — 404 `TEAM_NOT_FOUND`; принадлежность
   проверяется раньше истории.
 - Команду, по которой есть запись в средствах тренера (`coach_funds`), удалить нельзя: 409
   `TEAM_HAS_COACH_FUNDS`, у тренера и у администратора.
 - Тренер не заменяет собственный счёт, пока тот ждёт подтверждения соперника: 409
-  `RESULT_AWAITS_CONFIRMATION`. Соперник может отклонить счёт или предложить свой; администратор не
-  ограничен.
+  `RESULT_AWAITS_CONFIRMATION`. Проверка идёт по заблокированной строке пары. Соперник может
+  отклонить счёт или предложить свой; администратор не ограничен.
 
-- [ ] Тесты, код, словари, коммит.
+- [x] Тесты, код, словари, коммит.
 
 ### Задача 6. Сохранение состава тренером
 

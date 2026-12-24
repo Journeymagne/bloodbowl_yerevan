@@ -75,6 +75,15 @@ export async function hasFriendlyGames(pool, teamId) {
   return result.rowCount > 0;
 }
 
+/**
+ * Whether Coach's Safe has a transfer recorded for the team (`coach_funds`): its money came from there, or
+ * went there. The record names the team, so the team stays.
+ */
+export async function hasCoachFunds(pool, teamId) {
+  const result = await pool.query("SELECT 1 FROM coach_funds WHERE team_id = $1 LIMIT 1", [teamId]);
+  return result.rowCount > 0;
+}
+
 export async function userHasFriendlyGames(pool, userId) {
   const result = await pool.query(`SELECT 1 FROM season_pairings WHERE match_kind='friendly'
     AND (friendly_home_user_id=$1 OR friendly_away_user_id=$1) LIMIT 1`, [userId]);

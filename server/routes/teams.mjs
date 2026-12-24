@@ -20,10 +20,10 @@ import { blockingViolations, checkRoster, normalizeDraft, rosterRefusal, teamByS
 import { MAX_SPP_EDIT_STEPS, VALIDATION_CODES } from "../../src/domain/roster/validate.mjs";
 import { classifyTreasuryChange } from "../../src/domain/roster/ledger.mjs";
 import { stageViolations } from "../../src/domain/roster/stage.mjs";
-import { COACH_TEAM_COLUMNS, coachTeam, hasSeasonHistory, hasFriendlyGames, readPublicTeam } from "../api/team-queries.mjs";
+import { COACH_TEAM_COLUMNS, coachTeam, hasCoachFunds, hasSeasonHistory, hasFriendlyGames, readPublicTeam } from "../api/team-queries.mjs";
 import { writeLedgerEntries } from "../api/team-ledger.mjs";
 import { refuseSiteRolls, settleRosterRolls } from "../api/dice-rolls.mjs";
-import { UUID_SOURCE } from "../api/team-access.mjs";
+import { UUID_SOURCE, teamForUser } from "../api/team-access.mjs";
 import { writeMatchEvents } from "../season/match-events-store.mjs";
 import { refuseWhilePlaying } from "../season/live-match.mjs";
 import { sppEdits } from "../../src/domain/post-match/events.mjs";
@@ -181,14 +181,18 @@ export async function handleTeamRoutes(request, response, url) {
   if (teamMatch && request.method === "DELETE") {
     const user = await currentUser(request);
     if (!user) return sendError(response, 401, "NOT_AUTHORIZED");
+    // Whose it is comes first: a team that is not this coach's is not found, and nothing is said of its history.
+    const team = await teamForUser(pool, teamMatch[1], user);
     // A team that has played in a season cannot be deleted: its matches are
     // its opponents' results too. The RESTRICT constraint behind this would
-    // stop it anyway, but as a 500 nobody can act on.
-    if (await hasSeasonHistory(pool, teamMatch[1])) {
+    // stop it anyway, but as a 500 nobody can act on. The same for a transfer of Coach's Safe.
+    if (await hasSeasonHistory(pool, team.id)) {
       return sendError(response, 409, "TEAM_IN_SEASON_CANNOT_BE_DELETED");
     }
-    if (await hasFriendlyGames(pool, teamMatch[1])) return sendError(response, 409, "TEAM_IN_FRIENDLY_GAMES");
-    await pool.query(`DELETE FROM saved_teams WHERE id = $1 AND user_id = $2`, [teamMatch[1], user.id]);
+    if (await hasFriendlyGames(pool, team.id)) return sendError(response, 409, "TEAM_IN_FRIENDLY_GAMES");
+    if (await hasCoachFunds(pool, team.id)) return sendError(response, 409, "TEAM_HAS_COACH_FUNDS");
+    const deleted = await pool.query(`DELETE FROM saved_teams WHERE id = $1 AND user_id = $2`, [team.id, user.id]);
+    if (!deleted.rowCount) return sendError(response, 404, "TEAM_NOT_FOUND"); // deleted since it was read
     return send(response, 200, { ok: true });
   }
 

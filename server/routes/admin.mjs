@@ -40,7 +40,9 @@ import { handleAdminCoachRoutes, readCoach, readCoachList, userHasSeasonHistory 
 import { adminTeamMatches, handleAdminTeamWrites } from "./admin-team.mjs";
 import { teamHasLiveMatch } from "../season/live-match.mjs";
 import { refuseSiteRolls } from "../api/dice-rolls.mjs";
-import { COACH_TEAM_COLUMNS, coachTeam, hasSeasonHistory, hasFriendlyGames, readPublicTeam, userHasFriendlyGames } from "../api/team-queries.mjs";
+import {
+  COACH_TEAM_COLUMNS, coachTeam, hasCoachFunds, hasSeasonHistory, hasFriendlyGames, readPublicTeam, userHasFriendlyGames,
+} from "../api/team-queries.mjs";
 import { loadAwaitingGameRows } from "../season/store.mjs";
 import { UUID_SOURCE } from "../api/team-access.mjs";
 import { LOGIN_MAX_LENGTH, LOGIN_MIN_LENGTH, PASSWORD_MIN_LENGTH } from "../../src/domain/account.mjs";
@@ -353,6 +355,7 @@ async function handleAdminTeamRoutes(request, response, url) {
       return sendError(response, 409, "TEAM_IN_SEASON_CANNOT_BE_DELETED");
     }
     if (await hasFriendlyGames(pool, adminTeamMatch[1])) return sendError(response, 409, "TEAM_IN_FRIENDLY_GAMES");
+    if (await hasCoachFunds(pool, adminTeamMatch[1])) return sendError(response, 409, "TEAM_HAS_COACH_FUNDS");
     const deleted = await pool.query(
       `DELETE FROM saved_teams WHERE id = $1 RETURNING id, user_id`,
       [adminTeamMatch[1]],
