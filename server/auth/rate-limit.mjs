@@ -17,7 +17,9 @@
  * on the account's owner. The second has a limit ten times as large and counts every address together: what
  * guessing from many addresses at once runs into. "The account" is the account and not its name
  * (`attemptKey`), so that renaming it changes nothing. A login that names nobody is counted the same way,
- * by the name — by a digest of it, so that a count is the same few bytes whatever was typed as a name.
+ * by the name — by a digest of it, so that a count is the same few bytes whatever was typed as a name, and
+ * only while the counts kept are fewer than `MOST_COUNTS`, so that names made up one after another do not
+ * fill the memory.
  *
  * The address is the visitor's only where the server can tell visitors apart (server/http/client-address.mjs).
  * Behind a reverse proxy it was not told of, every visitor has the proxy's address, the two counts are then
@@ -41,6 +43,18 @@ const attemptsByLogin = new Map();
 
 /** When the counts were last looked through for those whose window has passed (`recordFailedLogin`). */
 let sweptAt = Number.NEGATIVE_INFINITY;
+
+/** What begins the key of a name that belongs to no account (`attemptKey`). */
+const NOBODY = "login:";
+
+/**
+ * With this many counts kept, a name nobody holds is not given one. An account's counts are as many as its
+ * limits let visitors make, and a site's registrations likewise; names are whatever somebody types, one after
+ * another, and each would be kept for its window. Such a name has no account behind it to guard, so past this
+ * number its guesses go uncounted (and are answered as wrong, which they are) until the window's look through
+ * the counts makes room.
+ */
+const MOST_COUNTS = 20_000;
 
 const DEFAULTS = {
   limit: positiveIntegerFromEnv("LOGIN_ATTEMPT_LIMIT", 10),
@@ -80,7 +94,8 @@ export function checkLoginAttempt(loginKey, options = {}) {
  * A wrong password. The window starts at the first failure, not the last.
  *
  * Once a window, on the way in, the counts whose window has passed are forgotten. A count is made for every
- * name anybody tries, and left to the sessions' sweep, hours apart, each would be kept all that time.
+ * name anybody tries, and left to the sessions' sweep, hours apart, each would be kept all that time. Within
+ * a window their number has a ceiling of its own (`MOST_COUNTS`).
  */
 export function recordFailedLogin(loginKey, options = {}) {
   const now = options.now ?? Date.now;
@@ -92,6 +107,7 @@ export function recordFailedLogin(loginKey, options = {}) {
   }
   const record = attemptsByLogin.get(loginKey);
   if (!record || at - record.since >= windowMs) {
+    if (!record && loginKey.startsWith(NOBODY) && attemptsByLogin.size >= MOST_COUNTS) return;
     attemptsByLogin.set(loginKey, { since: at, failures: 1 });
     return;
   }
@@ -121,7 +137,7 @@ export function clearLoginAttempts(loginKey) {
  * @returns {string}
  */
 export function attemptKey(loginKey, user = null) {
-  return user ? `user:${user.id}` : `login:${createHash("sha256").update(String(loginKey)).digest("hex").slice(0, 32)}`;
+  return user ? `user:${user.id}` : `${NOBODY}${createHash("sha256").update(String(loginKey)).digest("hex").slice(0, 32)}`;
 }
 
 /**

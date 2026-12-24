@@ -117,7 +117,29 @@ test("counts whose window has passed are forgotten as others are recorded, once 
   recordFailedLogin("sweep-c", options(start + 1000));
   assert.equal(counted(), 2, "a window on, the first is forgotten: the second, whose window still runs, and the new one are left");
   assert.equal(checkLoginAttempt("sweep-b", options(start + 1000)).allowed, true);
-  for (const key of ["sweep-a", "sweep-b", "sweep-c"]) clearLoginAttempts(key);
+  recordFailedLogin("sweep-d", options(start + 1500));
+  assert.equal(counted(), 3, "half a window after that look the second, whose window has passed, is still kept: one look a window");
+  for (const key of ["sweep-a", "sweep-b", "sweep-c", "sweep-d"]) clearLoginAttempts(key);
+});
+
+test("names nobody holds are counted up to a number of counts and no further, and an account's guesses are counted all the same", () => {
+  forgetExpiredLoginAttempts({ now: () => Infinity }); // every window has passed: nothing is counted
+  const counted = () => forgetExpiredLoginAttempts({ windowMs: Infinity }); // a window that never passes: this only counts
+  const start = 9_000_000_000, at = options(start); // far from every other time in this file
+  const nobody = (n) => guessKeys(`nobody-${n}`, null, "203.0.113.7");
+  for (let n = 0; n < 15_000; n += 1) recordAttempts(nobody(n), at);
+  assert.equal(counted(), 20_000, "two counts a name, and twenty thousand counts in all");
+  for (let n = 0; n < 5; n += 1) recordAttempts(nobody(14_999), at);
+  assert.equal(checkAttempts(nobody(14_999), at).allowed, true, "a name past that number is not counted: there is no account behind it to guard");
+  for (let n = 0; n < 2; n += 1) recordAttempts(nobody(0), at);
+  assert.equal(checkAttempts(nobody(0), at).allowed, false, "a name that has its counts goes on being counted");
+  const account = guessKeys("lion", { id: "u-many" }, "203.0.113.7");
+  for (let n = 0; n < 3; n += 1) recordAttempts(account, at);
+  assert.equal(checkAttempts(account, at).allowed, false, "and so does an account, whose counts are not names somebody made up");
+  assert.equal(counted(), 20_002);
+  recordAttempts(nobody(14_999), options(start + 1000));
+  assert.equal(counted(), 2, "a window on, the old counts are forgotten and a name is counted again");
+  forgetExpiredLoginAttempts({ now: () => Infinity });
 });
 
 // A guess at an account is counted twice: for the visitor who made it, and for the account whoever asks.
