@@ -165,6 +165,47 @@ unbraced single-site shorthand, wrap it in `{ }` first. Caddy provisions
 the Let's Encrypt certificate for the new domain automatically on first
 request; no certbot step is needed.
 
+### Telling visitors apart behind Caddy (`TRUSTED_PROXIES`)
+
+Node hears every public request from Caddy's container, so out of the box
+what the server counts per address (wrong passwords at sign-in, registrations,
+open `/play` rooms) is counted for all visitors together. To count per
+visitor, name Caddy's network in `/etc/bloodbowl-league/.env` and restart:
+
+```bash
+docker network inspect paint-day-tracker-prod_default --format '{{json .IPAM.Config}}'
+# put the Subnet into /etc/bloodbowl-league/.env, e.g.
+#   TRUSTED_PROXIES=172.18.0.0/16
+pm2 restart bloodbowl-league
+```
+
+The value is a list of addresses and subnets, separated by commas or spaces.
+A request that comes from one of them is counted under the address its
+`X-Forwarded-For` header names, which Caddy's `reverse_proxy` writes on every
+request; the header of a request from anywhere else is not read. An IPv6
+visitor is counted by the /64 network the address is in. Name only what really
+is the proxy: an address named here is believed about who is asking.
+
+To check it, sign in on the site once and look at the log:
+
+```bash
+pm2 logs bloodbowl-league --lines 200 --nostream | grep TRUSTED_PROXIES
+```
+
+No line means the proxy is named. A line that starts `[config] a request
+from …` names an address that sent the header without being in the list: if
+that is Caddy, the list is missing its network. An entry that is not an address
+or a subnet is named there too, at start, and left out.
+
+Without the variable the server behaves as it did before it existed. With it,
+two ceilings for all visitors together stay: ten times the per-visitor limit,
+for wrong passwords at one account and for registrations ("Регистрация и
+лимиты" in `docs/project-context.md`).
+
+This is for counting only. Maintenance mode lets through only requests whose
+connection comes from the server itself, and does not read the header
+("Maintenance Mode" below).
+
 ### GitHub secrets
 
 Already set (as of this deploy) in the `Journeymagne/bloodbowl_yerevan`

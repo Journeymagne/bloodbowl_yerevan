@@ -185,8 +185,13 @@
 
 ### Задача 7. Документы и проверки
 
-- [ ] `docs/project-context.md`, `DEPLOYMENT.md` (переменная `TRUSTED_PROXIES` и как узнать подсеть
-  прокси, новые пределы), `README.md`, если он перечисляет переменные.
-- [ ] `npm run build`, `npm run check`, `npm run i18n:check`, полный `npm test` с базой и без неё.
-- [ ] `npm run smoke` и `npm run smoke:admin` на локальном сервере.
+- [x] `docs/project-context.md`, `DEPLOYMENT.md` (переменная `TRUSTED_PROXIES` и как узнать подсеть
+  прокси, новые пределы), `README.md`, `.env.example`, `docs/play-demo.md`.
+- [x] Строка в логе о заголовке `X-Forwarded-For` от адреса, которого нет в `TRUSTED_PROXIES`: один
+  раз на адрес, с самим адресом. По ней видно, что прокси не назван или назван не тот
+  (`sayingOnce` и третий параметр `clientAddress`; тесты в `test/client-address.test.mjs` и
+  `test/behind-proxy.test.mjs`).
+- [x] `npm run build`, `npm run check`, `npm run i18n:check`, полный `npm test` с базой и без неё.
+- [x] `npm run smoke` и `npm run smoke:admin` на локальном сервере; вход с заголовком прокси
+  проверен живыми запросами с названным и неназванным прокси.
 - [ ] Независимое ревью ветки, исправление замечаний.
