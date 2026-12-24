@@ -6,6 +6,7 @@
  */
 import test from "node:test";
 import assert from "node:assert/strict";
+import { setTimeout as wait } from "node:timers/promises";
 
 import { callApi, seedCoach, seedTeam, withApiDatabase } from "./helpers/api-db.mjs";
 import { scratchSkip } from "./helpers/scratch-db.mjs";
@@ -22,6 +23,41 @@ async function held(client, game) {
   return { status: row.result_status, by: row.proposed_by_user_id,
     proposed: [row.proposed_home_touchdowns, row.proposed_away_touchdowns], agreed: [row.home_touchdowns, row.away_touchdowns] };
 }
+
+/**
+ * A request that is on its way when the pairing changes: `client` holds the pairing's row, the request is sent
+ * and stops at that row, `change` is written and committed, and the request goes on. That is the order two
+ * requests sent together can take, made to happen every time.
+ *
+ * @param {() => Promise<object>} send the request
+ * @param {string} change what the other request wrote meanwhile: the SET of an UPDATE of the pairing ($2 is `by`)
+ * @returns {Promise<object>} the request's answer
+ */
+async function overtaken(client, game, send, change, by = null) {
+  await client.query("BEGIN");
+  try {
+    await client.query("SELECT id FROM season_pairings WHERE id = $1 FOR UPDATE", [game]);
+    const sent = send();
+    const stopped = () => client.query("SELECT 1 FROM pg_stat_activity WHERE pg_backend_pid() = ANY(pg_blocking_pids(pid))");
+    for (let tries = 0; (await stopped()).rowCount === 0; tries += 1) {
+      assert.ok(tries < 500, "the request never reached the pairing's row");
+      await wait(10);
+    }
+    await client.query(`UPDATE season_pairings SET ${change}, updated_at = now() WHERE id = $1 AND $2::uuid IS NOT DISTINCT FROM $2::uuid`, [game, by]);
+    await client.query("COMMIT");
+    return await sent;
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw error;
+  }
+}
+
+/** What a confirmation of the waiting result writes, as one UPDATE's SET. */
+const CONFIRMED = `home_touchdowns = proposed_home_touchdowns, away_touchdowns = proposed_away_touchdowns,
+  home_casualties = proposed_home_casualties, away_casualties = proposed_away_casualties,
+  result_status = 'confirmed', confirmed_at = now()`;
+/** What a coach's result in place of the waiting one writes ($2 is the coach). */
+const REPLACED = `proposed_by_user_id = $2, proposed_home_touchdowns = 2, proposed_away_touchdowns = 1, proposed_at = now()`;
 
 /** Two coaches and a friendly between their teams. */
 async function friendly(client) {
@@ -107,4 +143,44 @@ test("an administrator's result takes the place of one that waits, the administr
   assert.equal((await propose(game, boss, score(2, 2))).status, 200);
   assert.equal((await answer(game, away, "confirm")).status, 200);
   assert.deepEqual((await held(client, game)).agreed, [2, 2]);
+}));
+
+test("a refusal sent with the coach's own result does not refuse that result", db, () => withApiDatabase(async ({ client }) => {
+  const { home, away, game } = await friendly(client);
+  assert.equal((await propose(game, home, score(1, 0))).status, 200);
+  const refusal = await overtaken(client, game, () => answer(game, away, "reject"), REPLACED, away.id);
+  assert.deepEqual(verdict(refusal), [409, "RESULT_AWAITS_CONFIRMATION"], "the result that waits by then is their own");
+  assert.deepEqual(await held(client, game), { status: "awaiting_confirmation", by: away.id, proposed: [2, 1], agreed: [null, null] });
+}));
+
+test("a refusal sent with the confirmation does not undo a result that is agreed", db, () => withApiDatabase(async ({ client }) => {
+  const { home, away, game } = await friendly(client);
+  assert.equal((await propose(game, home, score(1, 0))).status, 200);
+  const refusal = await overtaken(client, game, () => answer(game, away, "reject"), CONFIRMED);
+  assert.deepEqual(verdict(refusal), [409, "NO_RESULT_AWAITING_CONFIRMATION"]);
+  assert.deepEqual(await held(client, game), { status: "confirmed", by: home.id, proposed: [1, 0], agreed: [1, 0] });
+}));
+
+test("a confirmation sent with the coach's own result confirms neither", db, () => withApiDatabase(async ({ client }) => {
+  const { home, away, game } = await friendly(client);
+  assert.equal((await propose(game, home, score(1, 0))).status, 200);
+  const confirmation = await overtaken(client, game, () => answer(game, away, "confirm"), REPLACED, away.id);
+  assert.deepEqual(verdict(confirmation), [409, "PROPOSER_CANNOT_CONFIRM"], "the result that waits by then is their own");
+  assert.deepEqual(await held(client, game), { status: "awaiting_confirmation", by: away.id, proposed: [2, 1], agreed: [null, null] });
+}));
+
+test("a confirmation sent with the refusal agrees nothing", db, () => withApiDatabase(async ({ client }) => {
+  const { home, away, game } = await friendly(client);
+  assert.equal((await propose(game, home, score(1, 0))).status, 200);
+  const confirmation = await overtaken(client, game, () => answer(game, away, "confirm"), "result_status = 'rejected'");
+  assert.deepEqual(verdict(confirmation), [409, "NO_RESULT_AWAITING_CONFIRMATION"]);
+  assert.deepEqual(await held(client, game), { status: "rejected", by: home.id, proposed: [1, 0], agreed: [null, null] });
+}));
+
+test("an administrator's result that came first is the one a confirmation agrees", db, () => withApiDatabase(async ({ client }) => {
+  const { home, away, boss, game } = await leagueMatch(client);
+  assert.equal((await propose(game, home, score(1, 0))).status, 200);
+  const confirmation = await overtaken(client, game, () => answer(game, away, "confirm"), REPLACED, boss.id);
+  assert.equal(confirmation.status, 200);
+  assert.deepEqual(await held(client, game), { status: "confirmed", by: boss.id, proposed: [2, 1], agreed: [2, 1] }, "what is stored when they answer, not what was read before");
 }));
