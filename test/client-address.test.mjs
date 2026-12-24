@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { clientAddress, parseTrustedProxies, sayingOnce } from "../server/http/client-address.mjs";
+import { clientAddress, parseTrustedProxies, sayingOnce, trustedProxiesNote } from "../server/http/client-address.mjs";
 
 const request = (remoteAddress, forwarded) => ({
   headers: forwarded === undefined ? {} : { "x-forwarded-for": forwarded },
@@ -35,14 +35,39 @@ test("a named proxy's last forwarded address is the visitor", () => {
   assert.deepEqual(clientAddress(request("172.18.0.2", "203.0.113.7"), docker), { address: "203.0.113.7", shared: false });
   assert.deepEqual(clientAddress(request("::ffff:172.18.0.2", "198.51.100.1, 203.0.113.7"), docker), { address: "203.0.113.7", shared: false },
     "what the visitor wrote in the header comes first and is not read");
+  assert.deepEqual(clientAddress(request("172.18.0.2", "172.18.0.1, 203.0.113.7"), docker), { address: "203.0.113.7", shared: false },
+    "whatever it is");
   assert.deepEqual(clientAddress(request("::1", " 2001:db8::9 "), docker), { address: "2001:db8:0:0::/64", shared: false });
   assert.deepEqual(clientAddress(request("172.18.0.2", "::ffff:203.0.113.7"), docker), { address: "203.0.113.7", shared: false });
 });
 
-test("proxies in a row are stepped over, each only when it is named", () => {
-  assert.deepEqual(clientAddress(request("172.18.0.2", "203.0.113.7, 172.18.0.9"), docker), { address: "203.0.113.7", shared: false });
-  assert.deepEqual(clientAddress(request("172.18.0.2", "172.18.0.9"), docker), { address: "172.18.0.9", shared: false },
-    "a request made from the proxies' own network");
+test("an address the proxy passes on that is itself named is no visitor's: those requests are counted together", () => {
+  // What a connection the proxy's own network forwarded looks like: the proxy heard it from the network's gateway.
+  assert.deepEqual(clientAddress(request("172.18.0.2", "172.18.0.1"), docker, quiet), { address: "172.18.0.2", shared: true });
+  assert.deepEqual(clientAddress(request("172.18.0.2", "203.0.113.99, 172.18.0.1"), docker, quiet), { address: "172.18.0.2", shared: true },
+    "and what stands before it is whoever sent the request's to write, so it is not read");
+  assert.deepEqual(clientAddress(request("172.18.0.2", "203.0.113.99, ::1"), docker, quiet), { address: "172.18.0.2", shared: true });
+});
+
+test("and the log is told of it once, with both addresses", () => {
+  const lines = [], say = sayingOnce((line) => lines.push(line));
+  clientAddress(request("172.18.0.2", "172.18.0.1"), docker, say);
+  clientAddress(request("172.18.0.2", "203.0.113.99, 172.18.0.1"), docker, say);
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /^\[config\] .*\b172\.18\.0\.2\b.*\b172\.18\.0\.1\b.*TRUSTED_PROXIES/);
+  assert.doesNotMatch(lines[0], /203\.0\.113\.99/, "what else the header said is not repeated");
+});
+
+test("IPv4 written inside IPv6 is the IPv4 address, in hex as well", () => {
+  const none = parseTrustedProxies(undefined, quiet);
+  assert.deepEqual(clientAddress(request("::ffff:cb00:7107"), none), { address: "203.0.113.7", shared: false });
+  assert.deepEqual(clientAddress(request("0:0:0:0:0:FFFF:CB00:7107"), none), { address: "203.0.113.7", shared: false });
+  assert.deepEqual(clientAddress(request("172.18.0.2", "::ffff:cb00:7107"), docker, quiet), { address: "203.0.113.7", shared: false });
+  assert.deepEqual(clientAddress(request("::ffff:ac12:2", "203.0.113.7"), docker, quiet), { address: "203.0.113.7", shared: false },
+    "a named proxy is the proxy however its address is written");
+  assert.deepEqual(clientAddress(request("172.18.0.2", "::ffff:ac12:1"), docker, quiet), { address: "172.18.0.2", shared: true },
+    "and a named address passed on is one however it is written");
+  assert.deepEqual(clientAddress(request("64:ff9b::cb00:7107"), none), { address: "64:ff9b:0:0::/64", shared: false }, "any other IPv6 address is itself");
 });
 
 test("a header from an address that was not named is not read", () => {
@@ -89,6 +114,28 @@ test("the list takes addresses and subnets of either family, by comma or space",
   assert.equal(list.check("fd12::1", "ipv6"), true);
   assert.equal(list.check("::1", "ipv6"), true);
   assert.equal(list.check("2001:db8::1", "ipv6"), false);
+});
+
+test("an entry that names every address there is is left out, and the log says so", () => {
+  const said = [];
+  const list = parseTrustedProxies("0.0.0.0/0, ::/0, 172.18.0.0/16", (line) => said.push(line));
+  assert.equal(list.check("8.8.8.8", "ipv4"), false);
+  assert.equal(list.check("2001:db8::1", "ipv6"), false);
+  assert.equal(list.check("172.18.0.2", "ipv4"), true, "the entries that are right still count");
+  assert.deepEqual(said.map((line) => line.match(/"([^"]*)"/)?.[1]), ["0.0.0.0/0", "::/0"]);
+  assert.ok(said.every((line) => line.startsWith("[config] TRUSTED_PROXIES") && /every address/.test(line)), said.join("\n"));
+});
+
+test("what the server says at start names what it reads the header from, or that it reads it from nobody", () => {
+  const named = trustedProxiesNote(parseTrustedProxies("172.18.0.0/16, ::1", quiet));
+  assert.match(named, /X-Forwarded-For/);
+  assert.match(named, /172\.18\.0\.0\/16/);
+  assert.match(named, /::1/);
+  const none = trustedProxiesNote(parseTrustedProxies("", quiet));
+  assert.match(none, /TRUSTED_PROXIES/);
+  assert.match(none, /not/);
+  assert.notEqual(trustedProxiesNote(parseTrustedProxies("caddy", quiet)), named, "a list with nothing usable in it names nobody");
+  assert.equal(trustedProxiesNote(parseTrustedProxies("caddy", quiet)), none);
 });
 
 test("an entry that is no address or subnet is named in the log and left out", () => {

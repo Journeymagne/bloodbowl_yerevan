@@ -180,22 +180,41 @@ pm2 restart bloodbowl-league
 ```
 
 The value is a list of addresses and subnets, separated by commas or spaces.
-A request that comes from one of them is counted under the address its
-`X-Forwarded-For` header names, which Caddy's `reverse_proxy` writes on every
-request; the header of a request from anywhere else is not read. An IPv6
-visitor is counted by the /64 network the address is in. Name only what really
-is the proxy: an address named here is believed about who is asking.
+A request that comes from one of them is counted under the last address in
+its `X-Forwarded-For` header: the one the proxy itself heard from, which
+Caddy's `reverse_proxy` writes there on every request. Nothing else in the
+header is read, and the header of a request from anywhere else is not read
+at all. An IPv6 visitor is counted by the /64 network the address is in.
 
-To check it, sign in on the site once and look at the log:
+Whatever is named is believed about who is asking, and a subnet names every
+machine in it. Caddy's own address is enough when it is fixed; the subnet is
+the practical choice when the container's address changes with a restart, and
+then every container of that network is taken at its word. An entry that
+names every address there is (`0.0.0.0/0`, `::/0`) is refused.
+
+To check it, read the start of the log after the restart:
 
 ```bash
-pm2 logs bloodbowl-league --lines 200 --nostream | grep TRUSTED_PROXIES
+pm2 logs bloodbowl-league --lines 40 --nostream
 ```
 
-No line means the proxy is named. A line that starts `[config] a request
-from …` names an address that sent the header without being in the list: if
-that is Caddy, the list is missing its network. An entry that is not an address
-or a subnet is named there too, at start, and left out.
+The newest `[startup]` block has a line `X-Forwarded-For is read from the
+proxies TRUSTED_PROXIES names: …` with the entries as the server understood
+them (or `TRUSTED_PROXIES names no proxy …` when the variable did not reach
+it). An entry that is not an address or a subnet is named in a `[config]`
+line above it and left out. Then sign in on the site once and look again. No
+new `[config]` line after that `[startup]` block means visitors are told
+apart. Two lines can appear there, once each for an address:
+
+- `a request from … came with X-Forwarded-For, and TRUSTED_PROXIES does not
+  name that address`: the address in it is Caddy's and the list does not cover
+  it. Add it, or its network.
+- `the proxy at … passed on a request it heard from …, which TRUSTED_PROXIES
+  names too`: Caddy heard that request from inside its own network, usually
+  from the network's gateway. Docker does this for connections it forwards
+  itself instead of routing them, IPv6 ones to a network without IPv6 among
+  them. Those visitors cannot be told apart and are counted together, as
+  everyone was before; the others are unaffected.
 
 Without the variable the server behaves as it did before it existed. With it,
 two ceilings for all visitors together stay: ten times the per-visitor limit,

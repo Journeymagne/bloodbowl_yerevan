@@ -5,13 +5,19 @@
  * A connection has an address of its own, and for a server that visitors reach directly that is the
  * visitor's. Behind a reverse proxy every connection comes from the proxy, which says who asked in
  * `X-Forwarded-For`. That header is a line of text anybody can send, so it is read only from the proxies
- * the deployment names in `TRUSTED_PROXIES`, and from the right: each proxy adds the address it heard from
- * to the end, so what a visitor wrote in the header himself comes first and is never reached.
+ * the deployment names in `TRUSTED_PROXIES`, and only its last entry: the address the proxy itself heard
+ * from, which the proxy adds to the end. Whatever stands before it came with the request, written by
+ * whoever sent it, and is never read.
  *
  * `TRUSTED_PROXIES` is a list of addresses and subnets, by comma or space: `172.18.0.0/16`, `127.0.0.1`,
  * `::1`. Empty, the default, means no header is ever read and every visitor behind a proxy has the proxy's
  * address — how the server behaved before this module. Name here only what really is the proxy: an
  * address named by mistake can write itself any address it likes.
+ *
+ * An address the proxy passes on that is itself named is nobody's own: it is the proxy's network speaking
+ * (its gateway, when the network forwards a connection itself; another machine in it), and the visitors
+ * behind it cannot be told apart. They are counted together under the proxy's address, as before the
+ * setting existed, and the log says so once.
  *
  * An IPv6 visitor is counted by the /64 network the address is in, not by the address: a subscriber is
  * given a whole network, and the addresses in it are one visitor's to choose from.
@@ -24,14 +30,9 @@ import net from "node:net";
 import "../config/env.mjs";
 
 const FAMILY = { 4: "ipv4", 6: "ipv6" };
-const MAPPED_IPV4 = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i;
 
-/** An address as it is compared and counted: IPv4 written inside IPv6 (`::ffff:1.2.3.4`) is the IPv4 one. */
-function plainAddress(text) {
-  const address = String(text ?? "").trim();
-  const mapped = address.match(MAPPED_IPV4);
-  return mapped && net.isIP(mapped[1]) === 4 ? mapped[1] : address;
-}
+/** What a request is counted under when it has no connection to read an address from: one that was closed, most likely. */
+export const NO_ADDRESS = "unknown";
 
 /** The eight groups of an IPv6 address, written out. */
 function ipv6Groups(address) {
@@ -42,43 +43,76 @@ function ipv6Groups(address) {
   return tail === undefined ? left : [...left, ...Array(8 - left.length - right.length).fill("0"), ...right];
 }
 
+/**
+ * An address as it is compared and counted: IPv4 written inside IPv6 is the IPv4 one, whichever way the
+ * last four bytes are spelt (`::ffff:1.2.3.4`, `::ffff:102:304`).
+ */
+function plainAddress(text) {
+  const address = String(text ?? "").trim();
+  if (net.isIP(address) !== 6) return address;
+  const groups = ipv6Groups(address);
+  if (groups[5] !== "ffff" || groups.slice(0, 5).some((group) => group !== "0")) return address;
+  const [high, low] = [parseInt(groups[6], 16), parseInt(groups[7], 16)];
+  return [high >> 8, high & 255, low >> 8, low & 255].join(".");
+}
+
 /** What a visitor is counted by: an IPv4 address itself, and the /64 network an IPv6 address is in. */
 function countedBy(address) {
   return net.isIP(address) === 6 ? `${ipv6Groups(address).slice(0, 4).join(":")}::/64` : address;
 }
 
-/** Adds one entry of the list, an address or `address/bits`, and says whether it was one. */
+const NOT_ONE = "is not an address or a subnet";
+const EVERYONE = "names every address there is, and any of them could then say it was anyone";
+
+/** Adds one entry of the list, an address or `address/bits`; says why not when it is left out. */
 function addEntry(list, entry) {
   const [text, bits, more] = entry.split("/");
   const address = plainAddress(text);
   const family = FAMILY[net.isIP(address)];
-  if (!family || more !== undefined) return false;
+  if (!family || more !== undefined) return NOT_ONE;
   if (bits === undefined) {
     list.addAddress(address, family);
-    return true;
+    return null;
   }
   const prefix = /^\d{1,3}$/.test(bits) ? Number(bits) : NaN;
-  if (!(prefix <= (family === "ipv4" ? 32 : 128))) return false;
+  if (!(prefix <= (family === "ipv4" ? 32 : 128))) return NOT_ONE;
+  if (prefix === 0) return EVERYONE;
   list.addSubnet(address, prefix, family);
-  return true;
+  return null;
 }
 
 /**
  * The proxies whose `X-Forwarded-For` is read, from the setting's text.
  *
  * @param {string} [text] `TRUSTED_PROXIES`: addresses and subnets, by comma or space
- * @param {(line: string) => void} [log] told of each entry that is neither, which is then left out
+ * @param {(line: string) => void} [log] told of each entry that is left out, and why: one that is neither,
+ *   and one that names every address there is (`0.0.0.0/0`, `::/0`)
  * @returns {net.BlockList}
  */
 export function parseTrustedProxies(text, log = console.error) {
   const list = new net.BlockList();
   for (const entry of String(text ?? "").split(/[\s,]+/).filter(Boolean)) {
-    if (!addEntry(list, entry)) log(`[config] TRUSTED_PROXIES: "${entry}" is not an address or a subnet; left out`);
+    const why = addEntry(list, entry);
+    if (why) log(`[config] TRUSTED_PROXIES: "${entry}" ${why}; left out`);
   }
   return list;
 }
 
 const TRUSTED_PROXIES = parseTrustedProxies(process.env.TRUSTED_PROXIES);
+
+/**
+ * What the setting came to, in a line for the log the server writes as it starts: whose header is read,
+ * or that nobody's is.
+ *
+ * @param {net.BlockList} [trusted] `TRUSTED_PROXIES` unless a test says otherwise
+ * @returns {string}
+ */
+export function trustedProxiesNote(trusted = TRUSTED_PROXIES) {
+  const named = trusted.rules.map((rule) => rule.replace(/^(?:Address|Subnet): IPv[46] /, ""));
+  return named.length
+    ? `X-Forwarded-For is read from the proxies TRUSTED_PROXIES names: ${named.join(", ")}`
+    : "TRUSTED_PROXIES names no proxy: X-Forwarded-For is not read, and everyone behind a reverse proxy counts as one visitor";
+}
 
 /**
  * A log that says a line once, and no more than a few lines in all: for what is worth knowing and would
@@ -87,7 +121,7 @@ const TRUSTED_PROXIES = parseTrustedProxies(process.env.TRUSTED_PROXIES);
  * @param {(line: string) => void} [log] @param {number} [most] how many different lines are said
  * @returns {(line: string) => void}
  */
-export function sayingOnce(log = console.error, most = 3) {
+export function sayingOnce(log = console.error, most = 5) {
   const said = new Set();
   return (line) => {
     if (said.has(line) || said.size >= most) return;
@@ -104,42 +138,39 @@ function trusts(list, address) {
 }
 
 /**
- * The visitor a trusted proxy's header names: the entries from the right, past every one that is itself a
- * named proxy, to the first that is not. Null when an entry on the way is no address — the header is then
- * not something to count by. A header of named proxies only is a request made from among them, and its
- * first entry is who made it.
+ * What a named proxy's header says of who asked: its last entry, which the proxy added itself.
+ *
+ * @returns {{visitor: string}|{named: string}|null} the visitor's address; or the entry when it is itself
+ *   a named address, which is no visitor's; or null for a header that ends in no address at all
  */
-function forwardedVisitor(header, trusted) {
-  const entries = String(header ?? "").split(",").map(plainAddress);
-  let visitor = null;
-  for (const entry of entries.reverse()) {
-    if (!net.isIP(entry)) return null;
-    visitor = entry;
-    if (!trusts(trusted, entry)) break;
-  }
-  return visitor;
+function forwarded(header, trusted) {
+  const last = plainAddress(String(header ?? "").split(",").at(-1));
+  if (!net.isIP(last)) return null;
+  return trusts(trusted, last) ? { named: last } : { visitor: last };
 }
 
 /**
  * The address a request is counted under (for IPv6, the network: `countedBy`), and whether it is one
  * visitor's.
  *
- * `shared` is true when the address stands for more visitors than one, or may: a named proxy that sent no
- * usable header, an address that was not named and sent the header anyway (a proxy the server was not told
- * of, most likely), and a request with no connection to read. A rule that would punish every visitor behind
- * such an address for what one of them did asks about it first.
+ * `shared` is true when the address stands for more visitors than one, or may: a named proxy whose header
+ * names no visitor (none, one that ends in no address, one that ends in a named address), an address that
+ * was not named and sent the header anyway (a proxy the server was not told of, most likely), and a
+ * request with no connection to read. A rule that would punish every visitor behind such an address for
+ * what one of them did asks about it first.
  *
- * The second of those is told to the log, once for an address: if the deployment's proxy was left out of
- * the setting, or the setting names another network, that line is where it shows, with the address to name.
+ * Two of those are told to the log, once each for an address: a header from an address that is not named
+ * (the deployment's proxy was left out of the setting, or the setting names another network), and a named
+ * address passed on as if it were a visitor. The line has the address to look at.
  *
  * @param {{headers?: object, socket?: {remoteAddress?: string}}} request
  * @param {net.BlockList} [trusted] the proxies whose header is read; `TRUSTED_PROXIES` unless a test says otherwise
- * @param {(line: string) => void} [say] told of a header from an address that is not named
+ * @param {(line: string) => void} [say] told what the log should know
  * @returns {{address: string, shared: boolean}}
  */
 export function clientAddress(request, trusted = TRUSTED_PROXIES, say = sayOnce) {
   const peer = plainAddress(request?.socket?.remoteAddress);
-  if (!peer) return { address: "unknown", shared: true };
+  if (!peer) return { address: NO_ADDRESS, shared: true };
   const header = request.headers?.["x-forwarded-for"];
   if (!trusts(trusted, peer)) {
     if (header !== undefined) {
@@ -148,6 +179,11 @@ export function clientAddress(request, trusted = TRUSTED_PROXIES, say = sayOnce)
     }
     return { address: countedBy(peer), shared: header !== undefined };
   }
-  const visitor = forwardedVisitor(header, trusted);
-  return visitor ? { address: countedBy(visitor), shared: false } : { address: countedBy(peer), shared: true };
+  const said = forwarded(header, trusted);
+  if (said?.visitor) return { address: countedBy(said.visitor), shared: false };
+  if (said?.named) {
+    say(`[config] the proxy at ${peer} passed on a request it heard from ${said.named}, which TRUSTED_PROXIES names too, `
+      + "so it is no visitor's address: requests that come that way are counted as one visitor's (DEPLOYMENT.md).");
+  }
+  return { address: countedBy(peer), shared: true };
 }

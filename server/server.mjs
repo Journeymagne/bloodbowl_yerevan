@@ -1,9 +1,11 @@
 import http from "node:http";
+import { setTimeout as wait } from "node:timers/promises";
 
 import { rootDir } from "./config/env.mjs";
 import { databaseUrl, pool, safeDatabaseLabel } from "./db/pool.mjs";
 import { assertMigrationsApplied } from "./db/migrate.mjs";
 import { loadTeamReference } from "./domain/roster.mjs";
+import { trustedProxiesNote } from "./http/client-address.mjs";
 import { createRequestListener } from "./http/listener.mjs";
 import { handleStatic, staticRootLabel } from "./http/static.mjs";
 import { answerMaintenance } from "./http/maintenance.mjs";
@@ -15,13 +17,6 @@ const appPort = Number(process.env.APP_PORT || process.env.PORT || 3002);
 
 const databaseCheckRetries = Number(process.env.DATABASE_CHECK_RETRIES || 30);
 const databaseCheckDelayMs = Number(process.env.DATABASE_CHECK_DELAY_MS || 1000);
-
-
-function wait(ms) {
-  return new Promise((resolve) => {
-    setTimeout(resolve, ms);
-  });
-}
 
 function startupLog(message) {
   console.log(`[startup] ${message}`);
@@ -62,6 +57,7 @@ await waitForDatabase();
 await ensureSchema();
 startupLog(`roster rules loaded for ${await loadTeamReference(rootDir)} teams`);
 startupLog(`serving the site from ${staticRootLabel}`);
+startupLog(trustedProxiesNote());
 startupLog(`admin account is ready: ${await ensureAdminAccount(pool)}`);
 startSessionSweeper();
 
