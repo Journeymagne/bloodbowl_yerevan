@@ -67,6 +67,21 @@ test("the right password clears the visitor's count", db, () => withApiDatabase(
   for (let n = 0; n < 9; n += 1) assert.equal((await signIn(coach.login, `again-${n}`, through(OWNER))).status, 401, "eighteen, had the nine been kept");
 }));
 
+test("and the account's: what every visitor together had guessed is not held against it afterwards", db, () => withApiDatabase(async ({ client }) => {
+  const coach = await seedCoach(client, "px-stork");
+  const visitor = (n) => through(`198.51.100.${n}`);
+  // Ninety wrong guesses, nine from each of ten visitors: none of them is at a visitor's limit, and the account is ten short of its own.
+  for (let v = 1; v <= 10; v += 1) {
+    for (let n = 0; n < 9; n += 1) assert.equal((await signIn(coach.login, `guess-${n}`, visitor(v))).status, 401);
+  }
+  assert.equal((await signIn(coach.login, coach.password, through(OWNER))).status, 200);
+  // Ten more, from two visitors who had not guessed. Were the ninety still counted, the next guess would be told to wait.
+  for (let v = 11; v <= 12; v += 1) {
+    for (let n = 0; n < 5; n += 1) assert.equal((await signIn(coach.login, `guess-${n}`, visitor(v))).status, 401);
+  }
+  assert.equal((await signIn(coach.login, "one-more", visitor(13))).status, 401);
+}));
+
 test("guessing the current password in the settings is counted with the same visitor's sign-ins", db, () => withApiDatabase(async ({ client }) => {
   const coach = await seedCoach(client, "px-heron");
   const change = (currentPassword, from) => callApi("PATCH", "/api/auth/profile", { token: coach.token, body: { password: "brand-new", currentPassword }, ...from });
@@ -74,6 +89,12 @@ test("guessing the current password in the settings is counted with the same vis
   assert.equal((await change(coach.password, through(STRANGER))).status, 429, "the settings door");
   assert.equal((await signIn(coach.login, coach.password, through(STRANGER))).status, 429, "the sign-in door, for the same visitor");
   assert.equal((await signIn(coach.login, coach.password, through(OWNER))).status, 200, "another visitor is not held up");
+}));
+
+test("registrations that arrive together are counted before any of their passwords is worked out", db, () => withApiDatabase(async () => {
+  const answers = await Promise.all(Array.from({ length: 30 }, (unused, n) => register(`-burst-${n}`, through("203.0.113.99"))));
+  const count = (status) => answers.filter((answer) => answer.status === status).length;
+  assert.deepEqual([count(201), count(429)], [20, 10], "a visitor's twenty, and the rest wait");
 }));
 
 test("registrations are counted by the visitor behind the proxy", db, () => withApiDatabase(async () => {

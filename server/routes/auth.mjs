@@ -19,6 +19,13 @@ import { normalizeLogin, publicUser } from "../api/serializers.mjs";
 import { LOGIN_MAX_LENGTH, LOGIN_MIN_LENGTH, PASSWORD_MIN_LENGTH, TELEGRAM_MAX_LENGTH } from "../../src/domain/account.mjs";
 import { accountUser, handleAccountRoutes } from "./account.mjs";
 
+/**
+ * How large a sign-in or a registration may be: a login, a password, a contact. These are the two doors a
+ * visitor without a session can knock on; a body that is not one of theirs is refused as it arrives,
+ * before anything is looked up, counted or worked out.
+ */
+const CREDENTIALS_BODY_BYTES = 16 * 1024;
+
 /** Answer, and say the request is handled — the chain stops at the first true. */
 function send(response, status, payload) {
   sendJson(response, status, payload);
@@ -38,7 +45,7 @@ function sendError(response, status, code, params) {
  * @returns {Promise<boolean>} true: the request is answered
  */
 async function signIn(request, response) {
-  const body = await readJson(request);
+  const body = await readJson(request, { limitBytes: CREDENTIALS_BODY_BYTES });
   const loginKey = normalizeLogin(body.login ?? "");
   const password = String(body.password ?? "");
 
@@ -82,7 +89,7 @@ async function signIn(request, response) {
 async function signUp(request, response) {
   if (!(await readRegistrationOpen())) return sendError(response, 403, "REGISTRATION_CLOSED");
 
-  const body = await readJson(request);
+  const body = await readJson(request, { limitBytes: CREDENTIALS_BODY_BYTES });
   const login = String(body.login ?? "").trim();
   const password = String(body.password ?? "");
   const telegram = String(body.telegram ?? "").trim();

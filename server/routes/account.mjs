@@ -191,7 +191,8 @@ async function writeProfile(db, params) {
  * A new password and the end of every other session are one transaction, the user's row first, so a
  * login that is already taken (409) or a write that fails leaves the old password and every session as
  * they were. The session that made the request goes on. The new password is hashed before the
- * transaction opens: scrypt blocks the thread, and the user's row is not to be held while it does.
+ * transaction opens: hashing waits its turn and takes its time (`hashPasswordQueued`), and the user's
+ * row is not to be held while it does.
  */
 async function updateProfile(request, response) {
   const user = await currentUser(request);

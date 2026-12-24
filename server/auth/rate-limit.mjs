@@ -17,7 +17,7 @@
  * on the account's owner. The second has a limit ten times as large and counts every address together: what
  * guessing from many addresses at once runs into. "The account" is the account and not its name
  * (`attemptKey`), so that renaming it changes nothing. A login that names nobody is counted the same way,
- * by the name.
+ * by the name — by a digest of it, so that a count is the same few bytes whatever was typed as a name.
  *
  * The address is the visitor's only where the server can tell visitors apart (server/http/client-address.mjs).
  * Behind a reverse proxy it was not told of, every visitor has the proxy's address, the two counts are then
@@ -33,9 +33,14 @@
  * then the site's: a ceiling on how fast accounts can be made, not a way to tell one visitor from another.
  */
 
+import { createHash } from "node:crypto";
+
 import { positiveIntegerFromEnv } from "../config/env-number.mjs";
 
 const attemptsByLogin = new Map();
+
+/** When the counts were last looked through for those whose window has passed (`recordFailedLogin`). */
+let sweptAt = Number.NEGATIVE_INFINITY;
 
 const DEFAULTS = {
   limit: positiveIntegerFromEnv("LOGIN_ATTEMPT_LIMIT", 10),
@@ -71,11 +76,20 @@ export function checkLoginAttempt(loginKey, options = {}) {
   return { allowed: false, retryAfterSeconds: Math.ceil((record.since + windowMs - at) / 1000) };
 }
 
-/** A wrong password. The window starts at the first failure, not the last. */
+/**
+ * A wrong password. The window starts at the first failure, not the last.
+ *
+ * Once a window, on the way in, the counts whose window has passed are forgotten. A count is made for every
+ * name anybody tries, and left to the sessions' sweep, hours apart, each would be kept all that time.
+ */
 export function recordFailedLogin(loginKey, options = {}) {
   const now = options.now ?? Date.now;
   const windowMs = options.windowMs ?? DEFAULTS.windowMs;
   const at = now();
+  if (Math.abs(at - sweptAt) >= windowMs) {
+    sweptAt = at;
+    forgetExpiredLoginAttempts({ now: () => at, windowMs });
+  }
   const record = attemptsByLogin.get(loginKey);
   if (!record || at - record.since >= windowMs) {
     attemptsByLogin.set(loginKey, { since: at, failures: 1 });
@@ -98,14 +112,16 @@ export function clearLoginAttempts(loginKey) {
  * followed at all (each request read the old name before writing the new one). Counted by account,
  * nothing a user does to their login touches the count, and a newcomer who registers a name an account
  * has left starts with nothing, being another account. A login that names nobody is limited by the name
- * it was tried under, as before. The prefixes keep the two apart: a login that spells `user:…` is a name.
+ * it was tried under, as before: by a digest of the name, not its text. A name is whatever was typed, of
+ * any length, and the count is kept for as long as its window; a digest is the same size for all of them,
+ * and it spells nothing — neither an account's key nor, with an address after it, another name's.
  *
  * @param {string} loginKey the normalised login that was tried
  * @param {{id: string}|null} [user] the account that login names, if there is one
  * @returns {string}
  */
 export function attemptKey(loginKey, user = null) {
-  return user ? `user:${user.id}` : `login:${loginKey}`;
+  return user ? `user:${user.id}` : `login:${createHash("sha256").update(String(loginKey)).digest("hex").slice(0, 32)}`;
 }
 
 /**
@@ -153,7 +169,8 @@ export function clearAttempts(keys) {
 
 /**
  * Forget every count whose window has passed, and say how many are left: what keeps the map from growing
- * with every name somebody tried. The session sweeper runs it on its timer (`startSessionSweeper`).
+ * with every name somebody tried. A count being recorded runs it once a window (`recordFailedLogin`), and
+ * the session sweeper on its timer (`startSessionSweeper`), for the quiet hours when none is.
  */
 export function forgetExpiredLoginAttempts(options = {}) {
   const now = options.now ?? Date.now;

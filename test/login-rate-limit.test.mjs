@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 
 import {
   attemptKey,
@@ -82,8 +83,9 @@ test("expired records are forgotten, so the map cannot grow forever", () => {
 test("a login that names an account is counted under the account, one that names nobody under the name, and the two cannot meet", () => {
   assert.equal(attemptKey("lion", { id: "u-1" }), "user:u-1");
   assert.equal(attemptKey("lion-2", { id: "u-1" }), "user:u-1", "the name does not matter once there is an account");
-  assert.equal(attemptKey("lion"), "login:lion");
-  assert.equal(attemptKey("lion", null), "login:lion");
+  assert.match(attemptKey("lion"), /^login:[0-9a-f]+$/, "a name is counted under its digest");
+  assert.equal(attemptKey("lion", null), attemptKey("lion"));
+  assert.notEqual(attemptKey("lion-2"), attemptKey("lion"), "another name, another count");
   assert.notEqual(attemptKey("user:u-1"), attemptKey("whatever", { id: "u-1" }), "a login that looks like an account key is still a name");
   // The counts they stand for are separate.
   const [account, name] = [attemptKey("lion", { id: "u-9" }), attemptKey("lion")];
@@ -92,6 +94,30 @@ test("a login that names an account is counted under the account, one that names
   for (let attempt = 0; attempt < 3; attempt += 1) recordFailedLogin(account, options(0));
   assert.equal(checkLoginAttempt(account, options(0)).allowed, false);
   assert.equal(checkLoginAttempt(name, options(0)).allowed, true);
+});
+
+test("a name is counted under a key of one size, however long the name, and a name cannot spell another count's key", () => {
+  const long = "x".repeat(1_000_000);
+  const keys = guessKeys(long, null, "203.0.113.7").map(({ key }) => key);
+  assert.ok(keys.every((key) => key.length < 100), `${keys.map((key) => key.length)}`);
+  assert.notEqual(attemptKey(long), attemptKey(`${long}y`));
+  // The visitor's count of one name and everybody's count of another were once the same text.
+  assert.notEqual(guessKeys("lion", null, "203.0.113.7")[0].key, guessKeys("lion@203.0.113.7", null, "198.51.100.20")[1].key);
+});
+
+test("counts whose window has passed are forgotten as others are recorded, once a window, without waiting for the sweep", () => {
+  forgetExpiredLoginAttempts({ now: () => Infinity }); // every window has passed: nothing is counted
+  const counted = () => forgetExpiredLoginAttempts({ windowMs: Infinity }); // a window that never passes: this only counts
+  const start = 7_000_000_000; // far from every other time in this file
+  recordFailedLogin("sweep-a", options(start));
+  recordFailedLogin("sweep-b", options(start + 100));
+  assert.equal(counted(), 2);
+  recordFailedLogin("sweep-b", options(start + 900));
+  assert.equal(counted(), 2, "within a window of the last look nothing is looked through");
+  recordFailedLogin("sweep-c", options(start + 1000));
+  assert.equal(counted(), 2, "a window on, the first is forgotten: the second, whose window still runs, and the new one are left");
+  assert.equal(checkLoginAttempt("sweep-b", options(start + 1000)).allowed, true);
+  for (const key of ["sweep-a", "sweep-b", "sweep-c"]) clearLoginAttempts(key);
 });
 
 // A guess at an account is counted twice: for the visitor who made it, and for the account whoever asks.
@@ -104,7 +130,7 @@ test("a guess is counted for the visitor and for everybody: under the account, o
   assert.equal(guessKeys("lion-2", { id: "u-1" }, "203.0.113.7")[0].key, visitor.key, "the name does not matter once there is an account");
   assert.notEqual(guessKeys("lion", { id: "u-1" }, "198.51.100.20")[0].key, visitor.key, "another visitor has a count of their own");
   const nobody = guessKeys("lion", null, "203.0.113.7");
-  assert.deepEqual(nobody.map(({ key }) => key), ["login:lion@203.0.113.7", "login:lion"], "a name nobody holds is counted the same way");
+  assert.deepEqual(nobody.map(({ key }) => key), [`${attemptKey("lion")}@203.0.113.7`, attemptKey("lion")], "a name nobody holds is counted the same way");
   assert.deepEqual(nobody.map(({ limit }) => limit), [visitor.limit, account.limit], "with the same limits: the count does not say which it is");
 });
 
@@ -153,6 +179,8 @@ test("a sign-in limit that is not a number leaves the default standing", () => {
     console.log(JSON.stringify([afterOne, afterTen.allowed, afterTen.retryAfterSeconds, later]));
   `;
   const env = { ...process.env, LOGIN_ATTEMPT_LIMIT: "ten", LOGIN_ATTEMPT_WINDOW_MS: "a quarter of an hour" };
-  const out = execFileSync(process.execPath, ["--input-type=module", "-e", script], { env, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+  // The script names the module from the repository's root, wherever the tests were started from.
+  const cwd = fileURLToPath(new URL("..", import.meta.url));
+  const out = execFileSync(process.execPath, ["--input-type=module", "-e", script], { cwd, env, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
   assert.deepEqual(JSON.parse(out.trim().split("\n").pop()), [true, false, 900, true], "one guess is allowed for, ten are not, and the wait ends");
 });
