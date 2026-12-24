@@ -23,7 +23,7 @@ import { errorPayload } from "../http/errors.mjs";
 import {
   currentUser,
   generateTemporaryPassword,
-  hashPassword,
+  hashPasswordQueued,
 } from "../auth/session.mjs";
 import { changesEnvProfile, isEnvAdmin } from "../auth/admin-account.mjs";
 import { readRegistrationOpen } from "../auth/registration.mjs";
@@ -140,7 +140,7 @@ async function handleAdminUserRoutes(request, response, url) {
 
     // A new password and the end of that user's sessions are one transaction: a login that is taken (409)
     // or a write that fails leaves the old password and every session as they were. Hashed before it opens.
-    const passwordHash = password ? hashPassword(password) : null;
+    const passwordHash = password ? await hashPasswordQueued(password) : null;
     const updated = await withTransaction(async (client) => {
       const { rows } = await client.query(
         `UPDATE users
@@ -187,7 +187,7 @@ async function handleAdminPasswordResetRoute(request, response, url) {
   if (isEnvAdmin(target)) return sendError(response, 409, "ADMIN_PASSWORD_FROM_ENV");
   if (target.id === user.id) return sendError(response, 409, "SELF_PASSWORD_RESET");
   const password = generateTemporaryPassword();
-  const passwordHash = hashPassword(password);
+  const passwordHash = await hashPasswordQueued(password);
   await withTransaction(async (client) => {
     const updated = await client.query("UPDATE users SET password_hash = $2, updated_at = now() WHERE id = $1 RETURNING id", [target.id, passwordHash]);
     if (!updated.rows[0]) throw httpError(404, "USER_NOT_FOUND"); // deleted since it was read

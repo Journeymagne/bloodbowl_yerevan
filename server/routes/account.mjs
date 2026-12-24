@@ -14,7 +14,7 @@ import { changesEnvProfile, isEnvAdmin } from "../auth/admin-account.mjs";
 import { normalizeLogin, publicUser } from "../api/serializers.mjs";
 import { checkAttempts, clearAttempts, guessKeys, recordAttempts } from "../auth/rate-limit.mjs";
 import { clientAddress } from "../http/client-address.mjs";
-import { bearerToken, currentUser, hashPassword, hashToken, verifyPassword } from "../auth/session.mjs";
+import { bearerToken, currentUser, hashPasswordQueued, hashToken, verifyPasswordQueued } from "../auth/session.mjs";
 import { pool } from "../db/pool.mjs";
 import { withTransaction } from "../db/transaction.mjs";
 import { httpError, readJson, sendJson } from "../http/responses.mjs";
@@ -121,8 +121,8 @@ async function savePreferences(request, response) {
  * Guessing it is guessing the login, so it is counted the way a login is: under the user's account
  * (`guessKeys`), in the same counters `POST /api/auth/login` uses for the same visitor, and a user who has
  * used up the attempts gets the same 429 the login gives. The account and not the name, so that renaming it,
- * even twice at once, gives nothing back. The limit is looked at before the password is verified,
- * not after: verifying is the expensive part (scrypt), and refusing to is the point.
+ * even twice at once, gives nothing back. The limit is looked at, and the guess counted, before the
+ * password is verified, not after: verifying is the expensive part (scrypt), and refusing to is the point.
  *
  * @param {object} request whose address the guesses are counted from
  * @param {object} user as `currentUser` returns it
@@ -132,12 +132,14 @@ async function savePreferences(request, response) {
  *   403 CURRENT_PASSWORD_WRONG, which counts as a failed login. 403 and not 401: the session is fine,
  *   it is the password that is wrong.
  */
-function requireCurrentPassword(request, user, currentPassword) {
+async function requireCurrentPassword(request, user, currentPassword) {
   const keys = guessKeys(user.login_key, user, clientAddress(request).address);
   const attempt = checkAttempts(keys);
   if (!attempt.allowed) throw httpError(429, "TOO_MANY_LOGIN_ATTEMPTS", {}, { retryAfterSeconds: attempt.retryAfterSeconds });
-  if (typeof currentPassword !== "string" || !verifyPassword(currentPassword, user.password_hash)) {
-    recordAttempts(keys);
+  // Counted before it is worked out, as a sign-in's is: the work waits its turn, and requests made together
+  // would otherwise all get past the limit.
+  recordAttempts(keys);
+  if (typeof currentPassword !== "string" || !(await verifyPasswordQueued(currentPassword, user.password_hash))) {
     throw httpError(403, "CURRENT_PASSWORD_WRONG");
   }
   clearAttempts(keys);
@@ -207,12 +209,12 @@ async function updateProfile(request, response) {
   if (password && password.length < PASSWORD_MIN_LENGTH) throw httpError(400, "PASSWORD_TOO_SHORT");
   if (password && isEnvAdmin(user)) throw httpError(409, "ADMIN_PASSWORD_FROM_ENV");
   if (changesEnvProfile(user, { login, telegram })) throw httpError(409, "ADMIN_PROFILE_FROM_ENV");
-  if (password) requireCurrentPassword(request, user, body.currentPassword);
+  if (password) await requireCurrentPassword(request, user, body.currentPassword);
 
   const params = [user.id, login, normalizeLogin(login), telegram];
   let updated;
   if (password) {
-    params.push(hashPassword(password));
+    params.push(await hashPasswordQueued(password));
     updated = await withTransaction(async (client) => {
       const row = await writeProfile(client, params);
       await client.query("DELETE FROM sessions WHERE user_id = $1 AND token_hash <> $2", [user.id, hashToken(bearerToken(request))]);

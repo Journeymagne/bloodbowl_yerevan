@@ -9,6 +9,11 @@
  * same reason a password is stored as a scrypt hash with its own salt. And
  * verifyPassword compares with timingSafeEqual rather than `===`, because the
  * time a mismatch takes should not depend on how much of the hash matched.
+ *
+ * A password is worked out two ways. `hashPassword` and `verifyPassword` do it on the spot, and nothing
+ * else runs meanwhile: for a script, a test, and the administrator's account at the start. A request
+ * handler uses `hashPasswordQueued` and `verifyPasswordQueued`, which do the same work off the thread
+ * that answers requests, a few at a time, so that the other requests are answered while it is done.
  */
 import crypto from "node:crypto";
 
@@ -22,9 +27,60 @@ export function hashToken(token) {
   return crypto.createHash("sha256").update(token).digest("hex");
 }
 
+const KEY_BYTES = 64;
+
+/**
+ * How many passwords are worked out at once for requests. The work is done by Node's pool of four
+ * threads, which files and name lookups also wait for: two leave half of it to them.
+ */
+const AT_WORK_AT_ONCE = 2;
+let atWork = 0;
+const waiting = [];
+
+/** `crypto.scrypt` in its turn: at most `AT_WORK_AT_ONCE` at a time, the rest in the order they came. */
+function scryptQueued(password, salt) {
+  return new Promise((resolve, reject) => {
+    const finish = (error, derived) => {
+      atWork -= 1;
+      waiting.shift()?.();
+      if (error) reject(error);
+      else resolve(derived);
+    };
+    const begin = () => {
+      atWork += 1;
+      // What cannot even begin ends like what failed: its place goes to the next, and only its asker hears of it.
+      try {
+        crypto.scrypt(password, salt, KEY_BYTES, finish);
+      } catch (error) {
+        finish(error);
+      }
+    };
+    if (atWork < AT_WORK_AT_ONCE) begin();
+    else waiting.push(begin);
+  });
+}
+
+/** The salt and the key of a stored hash, or null for what is not one. */
+function storedParts(stored) {
+  const [method, salt, expected] = String(stored ?? "").split(":");
+  return method === "scrypt" && salt && expected ? { salt, expected } : null;
+}
+
+/** Whether the key worked out is the stored one. A stored key of another length is simply not it. */
+function sameKey(expectedHex, actual) {
+  const expected = Buffer.from(expectedHex, "hex");
+  return expected.length === actual.length && crypto.timingSafeEqual(expected, actual);
+}
+
 export function hashPassword(password, salt = crypto.randomBytes(16).toString("hex")) {
-  const derived = crypto.scryptSync(password, salt, 64).toString("hex");
+  const derived = crypto.scryptSync(password, salt, KEY_BYTES).toString("hex");
   return `scrypt:${salt}:${derived}`;
+}
+
+/** `hashPassword` for a request handler: the same hash, worked out in its turn off the answering thread. */
+export async function hashPasswordQueued(password, salt = crypto.randomBytes(16).toString("hex")) {
+  const derived = await scryptQueued(password, salt);
+  return `scrypt:${salt}:${derived.toString("hex")}`;
 }
 
 /** A URL-safe, 96-bit password that can be copied without escaping. */
@@ -33,10 +89,14 @@ export function generateTemporaryPassword(randomBytes = crypto.randomBytes) {
 }
 
 export function verifyPassword(password, stored = "") {
-  const [method, salt, expected] = stored.split(":");
-  if (method !== "scrypt" || !salt || !expected) return false;
-  const actual = crypto.scryptSync(password, salt, 64);
-  return crypto.timingSafeEqual(Buffer.from(expected, "hex"), actual);
+  const parts = storedParts(stored);
+  return Boolean(parts) && sameKey(parts.expected, crypto.scryptSync(password, parts.salt, KEY_BYTES));
+}
+
+/** `verifyPassword` for a request handler: the same answer, worked out in its turn off the answering thread. */
+export async function verifyPasswordQueued(password, stored = "") {
+  const parts = storedParts(stored);
+  return Boolean(parts) && sameKey(parts.expected, await scryptQueued(password, parts.salt));
 }
 
 export function bearerToken(request) {

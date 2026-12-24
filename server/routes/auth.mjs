@@ -11,7 +11,7 @@ import { pool } from "../db/pool.mjs";
 import { httpError, readJson, sendJson } from "../http/responses.mjs";
 import { errorPayload } from "../http/errors.mjs";
 import { currentMaintenance } from "../http/maintenance.mjs";
-import { bearerToken, createSession, currentUser, hashPassword, hashToken, verifyPassword } from "../auth/session.mjs";
+import { bearerToken, createSession, currentUser, hashPasswordQueued, hashToken, verifyPasswordQueued } from "../auth/session.mjs";
 import { checkAttempts, clearAttempts, guessKeys, recordAttempts, registrationKeys } from "../auth/rate-limit.mjs";
 import { clientAddress } from "../http/client-address.mjs";
 import { readRegistrationOpen } from "../auth/registration.mjs";
@@ -57,8 +57,10 @@ async function signIn(request, response) {
     });
   }
 
-  if (!user || !verifyPassword(password, user.password_hash)) {
-    recordAttempts(keys);
+  // Counted before the password is worked out, which waits its turn (verifyPasswordQueued): requests that
+  // arrive together would otherwise all be let past the limit while the first is still being looked at.
+  recordAttempts(keys);
+  if (!user || !(await verifyPasswordQueued(password, user.password_hash))) {
     return sendError(response, 401, "WRONG_LOGIN_OR_PASSWORD");
   }
   clearAttempts(keys);
@@ -97,7 +99,7 @@ async function signUp(request, response) {
   if (!attempt.allowed) throw httpError(429, "TOO_MANY_REGISTRATIONS", {}, { retryAfterSeconds: attempt.retryAfterSeconds });
   recordAttempts(keys);
 
-  const passwordHash = hashPassword(password);
+  const passwordHash = await hashPasswordQueued(password);
   const result = await pool.query(
     `INSERT INTO users (login, login_key, telegram, password_hash)
      VALUES ($1, $2, $3, $4)

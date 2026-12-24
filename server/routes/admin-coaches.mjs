@@ -15,7 +15,7 @@ import { pool } from "../db/pool.mjs";
 import { withTransaction } from "../db/transaction.mjs";
 import { httpError, readJson, sendJson } from "../http/responses.mjs";
 import { errorPayload } from "../http/errors.mjs";
-import { currentUser, generateTemporaryPassword, hashPassword } from "../auth/session.mjs";
+import { currentUser, generateTemporaryPassword, hashPasswordQueued } from "../auth/session.mjs";
 import { isEnvAdmin } from "../auth/admin-account.mjs";
 import { writeRegistrationOpen } from "../auth/registration.mjs";
 import { normalizeLogin, publicAdminUser, publicSavedTeamSummary, serializeRosterForStorage } from "../api/serializers.mjs";
@@ -266,7 +266,7 @@ export async function handleAdminCoachRoutes(request, response, url) {
   if (taken.rowCount > 0) return sendError(response, 409, "LOGIN_ALREADY_REGISTERED");
   const season = fields.enter ? await ensureActiveSeason() : null;
   const password = generateTemporaryPassword();
-  const passwordHash = hashPassword(password);
+  const passwordHash = await hashPasswordQueued(password);
   const created = await withTransaction((client) => createCoach(client, { ...fields, passwordHash, season }));
   return send(response, 201, { ...created, password });
 }

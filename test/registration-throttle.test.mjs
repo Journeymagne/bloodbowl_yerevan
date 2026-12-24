@@ -66,7 +66,7 @@ test("registrations are counted by the address the connection came from", db, ()
 test("a registration over the limit is refused before its password is hashed", db, () => withApiDatabase(async () => {
   const keys = registrationKeys(undefined);
   clearAttempts(keys);
-  const hashing = mock.method(crypto, "scryptSync");
+  const hashing = mock.method(crypto, "scrypt");
   try {
     assert.equal((await register(0)).status, 201);
     assert.equal(hashing.mock.callCount(), 1, "one that is let through hashes its password");
