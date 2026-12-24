@@ -2,8 +2,10 @@ import "./helpers/behind-proxy.mjs";
 
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
+import { Readable } from "node:stream";
 
 import { createPlayServer } from "../scripts/serve-play.mjs";
+import { createRoomHandler } from "../server/play/rooms.mjs";
 import { applyCommand } from "../src/play/engine.mjs";
 import { record } from "../src/play/model.mjs";
 import { createMatch } from "./helpers/play-state.mjs";
@@ -109,6 +111,30 @@ test("a visitor has eight rooms unless the setting says otherwise", async () => 
     await pause();
   }
   assert.deepEqual(await Promise.all(rooms.map((room) => stands(room, bases[1]))), [false, ...Array(8).fill(true)]);
+});
+
+/** The rooms' handler asked as a listener asks it, over a connection of the test's making. */
+async function ask(handle, socket) {
+  const request = Object.assign(Readable.from([Buffer.from("{}")]), { method: "POST", headers: { host: "play.test" }, socket });
+  const answer = { writeHead(status) { this.status = status; }, end(text) { this.body = JSON.parse(text); } };
+  await handle(request, answer, new URL("http://play.test/api/play/rooms"));
+  return answer;
+}
+
+test("a request whose connection is gone by the time its room would be opened opens none", async () => {
+  const handle = createRoomHandler({ roomsPerAddress: 2 });
+  // A connection that was closed has no address left to read.
+  for (let n = 0; n < 120; n += 1) assert.equal((await ask(handle, {})).status, 400, `request ${n + 1}`);
+  const made = await ask(handle, { remoteAddress: "198.51.100.77" });
+  assert.equal(made.status, 201, "none of them left a room standing: the server, which holds a hundred, is not full");
+});
+
+test("the server holds a hundred rooms and no more, however many are asked for at once", async () => {
+  const handle = createRoomHandler();
+  const answers = await Promise.all(Array.from({ length: 130 }, (unused, n) => ask(handle, { remoteAddress: `198.51.100.${n}` })));
+  const count = (status) => answers.filter((answer) => answer.status === status).length;
+  assert.deepEqual([count(201), count(409)], [100, 30]);
+  assert.equal((await ask(handle, { remoteAddress: "198.51.100.200" })).body.error, "The demo server is full.");
 });
 
 test("chat written while a roll waits is kept to its last hundred messages", () => {

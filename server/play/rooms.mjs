@@ -2,7 +2,7 @@ import { randomBytes, randomInt } from "node:crypto";
 import { createMatch, record, teamName } from "../../src/play/model.mjs";
 import { actingSide, applyCommand } from "../../src/play/engine.mjs";
 import { positiveIntegerFromEnv } from "../config/env-number.mjs";
-import { clientAddress } from "../http/client-address.mjs";
+import { NO_ADDRESS, clientAddress } from "../http/client-address.mjs";
 
 /** How many rooms the server keeps, and how many of them one visitor may have opened. */
 const ROOMS = 100;
@@ -86,7 +86,8 @@ function makeWayFor(rooms, owner, limit) {
  *
  * A room belongs to the address that opened it, and an address has `roomsPerAddress` of them
  * (`PLAY_ROOMS_PER_ADDRESS`) — where the address is one visitor's (server/http/client-address.mjs). Behind
- * a proxy the server was not told of all visitors share one, and only the server's own limit holds.
+ * a proxy the server was not told of all visitors share one, and only the server's own limit holds. A
+ * request whose connection has closed before its room is opened opens none.
  */
 export function createRoomHandler({ start, requireCoach, roomsPerAddress = ROOMS_PER_ADDRESS } = {}) {
   const rooms = new Map();
@@ -105,6 +106,8 @@ export function createRoomHandler({ start, requireCoach, roomsPerAddress = ROOMS
         const state = await start?.(request, body) || createMatch();
         // Nothing waits from here to `rooms.set`: counting a visitor's rooms, closing one and opening one are a single step.
         const { address, shared } = clientAddress(request);
+        // A connection that has gone by now leaves nobody to hand the room to, and no address to count it under.
+        if (address === NO_ADDRESS) throw Object.assign(new Error("The connection was closed."), { status: 400 });
         const owner = shared ? null : address;
         if (owner) makeWayFor(rooms, owner, roomsPerAddress);
         if (rooms.size >= ROOMS) throw new Error("The demo server is full.");
