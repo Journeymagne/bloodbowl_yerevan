@@ -57,6 +57,16 @@ test("a coach cannot replace their own result while it waits for the opponent, w
   assert.deepEqual((await held(client, game)).agreed, [1, 0]);
 }));
 
+test("nor take it back themselves to put another in its place: refusing a result is the opponent's to do", db, () => withApiDatabase(async ({ client }) => {
+  const { home, away, game } = await friendly(client);
+  assert.equal((await propose(game, home, score(1, 0))).status, 200);
+  assert.deepEqual(verdict(await answer(game, home, "reject")), [409, "RESULT_AWAITS_CONFIRMATION"]);
+  assert.deepEqual(await held(client, game), { status: "awaiting_confirmation", by: home.id, proposed: [1, 0], agreed: [null, null] });
+  assert.deepEqual(verdict(await propose(game, home, score(5, 0))), [409, "RESULT_AWAITS_CONFIRMATION"], "so there is still no way round");
+  assert.equal((await answer(game, away, "confirm")).status, 200);
+  assert.deepEqual((await held(client, game)).agreed, [1, 0]);
+}));
+
 test("two results one coach sends at once are one result and one refusal", db, () => withApiDatabase(async ({ client }) => {
   const { home, game } = await friendly(client);
   const answers = await Promise.all([propose(game, home, score(1, 0)), propose(game, home, score(5, 0))]);
@@ -90,6 +100,11 @@ test("an administrator's result takes the place of one that waits, the administr
   assert.equal((await propose(game, boss, score(3, 3))).status, 200);
   assert.equal((await propose(game, boss, score(2, 2))).status, 200);
   assert.deepEqual(await held(client, game), { status: "awaiting_confirmation", by: boss.id, proposed: [2, 2], agreed: [null, null] });
+  assert.equal((await answer(game, boss, "reject")).status, 200, "and the administrator may refuse it, their own included");
+  assert.equal((await held(client, game)).status, "rejected");
+  assert.equal((await propose(game, home, score(1, 0))).status, 200);
+  assert.equal((await answer(game, boss, "reject")).status, 200, "or a coach's");
+  assert.equal((await propose(game, boss, score(2, 2))).status, 200);
   assert.equal((await answer(game, away, "confirm")).status, 200);
   assert.deepEqual((await held(client, game)).agreed, [2, 2]);
 }));

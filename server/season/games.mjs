@@ -59,7 +59,8 @@ export async function proposeGameResult(pairingId, userId, body, isAdmin = false
   await withGameResultLock(pairingId, async (client) => {
     // What the other coach confirms is what is stored when they answer. So a coach's result that waits for
     // that answer is not theirs to replace — asked of the locked row, so that two sent together are one
-    // result and one refusal. The opponent may answer with a result of their own; an administrator may always.
+    // result and one refusal — nor theirs to take back (`respondToGameProposal`). The opponent may answer
+    // with a result of their own; an administrator may always.
     const { rows: [waiting] } = await client.query("SELECT result_status, proposed_by_user_id FROM season_pairings WHERE id = $1", [pairingId]);
     if (!isAdmin && waiting?.result_status === "awaiting_confirmation" && waiting.proposed_by_user_id === userId) {
       throw httpError(409, "RESULT_AWAITS_CONFIRMATION");
@@ -85,6 +86,11 @@ export async function proposeGameResult(pairingId, userId, body, isAdmin = false
  * still can, because that is what an administrator is for when a coach has
  * gone quiet. Step 14.1.
  *
+ * **Nor reject it.** A proposal taken back could be followed by another, and the
+ * opponent, who has the first in front of them, would confirm the second. So a
+ * result that waits is the opponent's to refuse (409 RESULT_AWAITS_CONFIRMATION
+ * for its own coach), and an administrator's.
+ *
  * Accepting writes the result and the confirmation **in one transaction**. It
  * used to be two statements: a failure between them left a pairing carrying a
  * score with a status that said nobody had agreed to it. Step 14.2.
@@ -94,8 +100,8 @@ export async function respondToGameProposal(pairingId, userId, accept, isAdmin =
   if (!game) throw httpError(404, "GAME_NOT_FOUND");
   if (!isAdmin) ensurePlayerCanSubmitGame(game);
   if (game.result_status !== "awaiting_confirmation") throw httpError(409, "NO_RESULT_AWAITING_CONFIRMATION");
-  if (accept && !isAdmin && game.proposed_by_user_id === userId) {
-    throw httpError(409, "PROPOSER_CANNOT_CONFIRM");
+  if (!isAdmin && game.proposed_by_user_id === userId) {
+    throw httpError(409, accept ? "PROPOSER_CANNOT_CONFIRM" : "RESULT_AWAITS_CONFIRMATION");
   }
   if (!accept) {
     await withGameResultLock(pairingId, client => client.query(`UPDATE season_pairings SET result_status = 'rejected', updated_at = now() WHERE id = $1`, [pairingId]));
