@@ -61,8 +61,8 @@
  *                                checked against the race.
  *   DELETE /api/teams/:id        a team of the active season or of a past one is 409
  *                                TEAM_IN_SEASON_CANNOT_BE_DELETED (t1, t2, t3, t5); any other
- *                                (t4, a team made here) goes off the list: `{ok: true}`, which,
- *                                like the server, an id nobody has gets too.
+ *                                (t4, a team made here) goes off the list: `{ok: true}`. An id
+ *                                nobody has is 404 TEAM_NOT_FOUND, as on the server.
  *   PATCH /api/teams/:id         a save of any team, held as the server holds a coach's (scripts/mock/treasury.mjs):
  *                                no integer `revision` is 400 FIELD_INVALID, one that is not the team's 409
  *                                TEAM_SAVED_ELSEWHERE with the team, another race 409 TEAM_RACE_FIXED; a re-roll
@@ -427,10 +427,10 @@ function makeTeam(body) {
   return reply({ team: made }, 201);
 }
 
-/** `DELETE /api/teams/:id`: a team that has played a season stays, any other goes; an id nobody has is no error, as on the server. */
+/** `DELETE /api/teams/:id`: a team that has played a season stays, any other goes; an id nobody has is 404, as on the server. */
 function deleteTeam(id) {
   const index = teams.findIndex((item) => item.id === id);
-  if (index === -1) return reply({ ok: true });
+  if (index === -1) return refuse(404, "TEAM_NOT_FOUND");
   if (teams[index].inActiveSeason || pastSeasonTeamIds.has(id)) return refuse(409, "TEAM_IN_SEASON_CANNOT_BE_DELETED");
   teams.splice(index, 1);
   return reply({ ok: true });

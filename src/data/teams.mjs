@@ -270,6 +270,8 @@ function forgetTeam(teamId, userId) {
 /**
  * Delete a team on the server, take it off the list, then read the list again (which settles the active team
  * once more) and the games (the SideNav's match card). `endpoint` is where an admin deletes another coach's.
+ * A team the server no longer has (404 TEAM_NOT_FOUND: deleted in another tab, or by a request whose answer
+ * was lost) is where a delete was going, and goes on as one that went through.
  * @param {string} teamId @param {{endpoint?: string}} [options] @returns {Promise<{refusal?: string}>}
  */
 export async function deleteTeam(teamId, { endpoint = "" } = {}) {
@@ -278,7 +280,7 @@ export async function deleteTeam(teamId, { endpoint = "" } = {}) {
   try {
     await apiRequest(endpoint || `/api/teams/${encodeURIComponent(teamId)}`, { method: "DELETE" });
   } catch (error) {
-    return { refusal: refusalText(error) };
+    if (error?.code !== "TEAM_NOT_FOUND") return { refusal: refusalText(error) };
   }
   state.season.loaded = false;
   forgetTeam(teamId, userId);
