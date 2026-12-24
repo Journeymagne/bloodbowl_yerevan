@@ -63,9 +63,10 @@
  *                                TEAM_IN_SEASON_CANNOT_BE_DELETED (t1, t2, t3, t5); any other
  *                                (t4, a team made here) goes off the list: `{ok: true}`, which,
  *                                like the server, an id nobody has gets too.
- *   PATCH /api/teams/:id         a save of any team, held as the server holds it (scripts/mock/treasury.mjs):
- *                                an integer `revision` that is not the team's is 409 TEAM_SAVED_ELSEWHERE
- *                                with the team; a re-roll the stage forbids is 422 STAGE_PURCHASE_LOCKED;
+ *   PATCH /api/teams/:id         a save of any team, held as the server holds a coach's (scripts/mock/treasury.mjs):
+ *                                no integer `revision` is 400 FIELD_INVALID, one that is not the team's 409
+ *                                TEAM_SAVED_ELSEWHERE with the team, another race 409 TEAM_RACE_FIXED; a re-roll
+ *                                the stage forbids is 422 STAGE_PURCHASE_LOCKED;
  *                                else `{team}` with the revision one up and the treasury's change journaled.
  *                                The roster rules (`checkRoster`) are not applied: a roster the server
  *                                would refuse with 422 ROSTER_BREAKS_THE_RULES is kept.

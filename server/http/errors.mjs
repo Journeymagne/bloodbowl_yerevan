@@ -164,6 +164,7 @@ export const API_ERRORS = Object.freeze({
   TEAM_NAME_TOO_LONG: "Team name must be at most {limit} characters.",
   TEAM_NOT_FOUND: "Team not found.",
   TEAM_PLAYS_ITSELF: "A team cannot play itself.",
+  TEAM_RACE_FIXED: "A team keeps the race it was created with.",
   TEAM_REQUIRED: "Team is required.",
   TELEGRAM_REQUIRED: "Telegram contact is required.",
   TELEGRAM_TOO_LONG: "Telegram contact must be at most {limit} characters.",

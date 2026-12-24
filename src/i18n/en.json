@@ -667,6 +667,7 @@
   "error.TEAM_NAME_TOO_LONG": "Team name must be at most {limit} characters.",
   "error.TEAM_NOT_FOUND": "Team not found.",
   "error.TEAM_PLAYS_ITSELF": "A team cannot play itself.",
+  "error.TEAM_RACE_FIXED": "A team keeps the race it was created with.",
   "error.TEAM_REQUIRED": "Team is required.",
   "error.TELEGRAM_REQUIRED": "Telegram contact is required.",
   "error.TELEGRAM_TOO_LONG": "Telegram contact must be at most {limit} characters.",

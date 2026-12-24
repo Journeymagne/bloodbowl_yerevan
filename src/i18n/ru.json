@@ -667,6 +667,7 @@
   "error.TEAM_NAME_TOO_LONG": "Название команды — не длиннее {limit} символов.",
   "error.TEAM_NOT_FOUND": "Команда не найдена.",
   "error.TEAM_PLAYS_ITSELF": "Команда не может играть сама с собой.",
+  "error.TEAM_RACE_FIXED": "Раса команды выбирается при создании и не меняется.",
   "error.TEAM_REQUIRED": "Укажите команду.",
   "error.TELEGRAM_REQUIRED": "Укажите контакт в Telegram.",
   "error.TELEGRAM_TOO_LONG": "Контакт в Telegram — не длиннее {limit} символов.",
