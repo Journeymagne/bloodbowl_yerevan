@@ -15,14 +15,27 @@ test("with no proxy named, a visitor is the address the connection came from", (
   const none = parseTrustedProxies(undefined, quiet);
   assert.deepEqual(clientAddress(request("203.0.113.7"), none), { address: "203.0.113.7", shared: false });
   assert.deepEqual(clientAddress(request("::ffff:203.0.113.7"), none), { address: "203.0.113.7", shared: false }, "IPv4 written as IPv6");
-  assert.deepEqual(clientAddress(request("2001:db8::1"), none), { address: "2001:db8::1", shared: false });
+  assert.deepEqual(clientAddress(request("2001:db8::1"), none), { address: "2001:db8:0:0::/64", shared: false });
+});
+
+test("an IPv6 visitor is counted by the network the address is in: one subscriber, however many addresses", () => {
+  const none = parseTrustedProxies(undefined, quiet);
+  const countedAs = (address) => clientAddress(request(address), none).address;
+  assert.equal(countedAs("2001:db8:1:2:aaaa:bbbb:cccc:dddd"), "2001:db8:1:2::/64");
+  assert.equal(countedAs("2001:DB8:1:2::1"), "2001:db8:1:2::/64", "another address of the same network, however it is written");
+  assert.notEqual(countedAs("2001:db8:1:3::1"), countedAs("2001:db8:1:2::1"), "the next network is another visitor");
+  assert.equal(countedAs("::1"), "0:0:0:0::/64");
+  assert.equal(countedAs("fe80::1%eth0"), "fe80:0:0:0::/64", "a zone is not part of the network");
+  assert.equal(countedAs("2001:db8:1:2::203.0.113.7"), "2001:db8:1:2::/64", "an IPv4 address written at the end of an IPv6 one");
+  assert.equal(clientAddress(request("172.18.0.2", "2001:db8:1:2::9"), docker).address, "2001:db8:1:2::/64", "through a proxy as well");
+  assert.equal(countedAs("203.0.113.7"), "203.0.113.7", "an IPv4 address is itself");
 });
 
 test("a named proxy's last forwarded address is the visitor", () => {
   assert.deepEqual(clientAddress(request("172.18.0.2", "203.0.113.7"), docker), { address: "203.0.113.7", shared: false });
   assert.deepEqual(clientAddress(request("::ffff:172.18.0.2", "198.51.100.1, 203.0.113.7"), docker), { address: "203.0.113.7", shared: false },
     "what the visitor wrote in the header comes first and is not read");
-  assert.deepEqual(clientAddress(request("::1", " 2001:db8::9 "), docker), { address: "2001:db8::9", shared: false });
+  assert.deepEqual(clientAddress(request("::1", " 2001:db8::9 "), docker), { address: "2001:db8:0:0::/64", shared: false });
   assert.deepEqual(clientAddress(request("172.18.0.2", "::ffff:203.0.113.7"), docker), { address: "203.0.113.7", shared: false });
 });
 

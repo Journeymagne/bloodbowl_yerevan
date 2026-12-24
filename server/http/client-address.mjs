@@ -13,6 +13,9 @@
  * address — how the server behaved before this module. Name here only what really is the proxy: an
  * address named by mistake can write itself any address it likes.
  *
+ * An IPv6 visitor is counted by the /64 network the address is in, not by the address: a subscriber is
+ * given a whole network, and the addresses in it are one visitor's to choose from.
+ *
  * Counting and nothing else. What decides who may do something does not ask here: the maintenance
  * bypass looks at the connection's own address (maintenance-flag.mjs), on purpose.
  */
@@ -28,6 +31,20 @@ function plainAddress(text) {
   const address = String(text ?? "").trim();
   const mapped = address.match(MAPPED_IPV4);
   return mapped && net.isIP(mapped[1]) === 4 ? mapped[1] : address;
+}
+
+/** The eight groups of an IPv6 address, written out. */
+function ipv6Groups(address) {
+  // The URL parser writes every spelling of an address one way: lower case, an IPv4 ending as two groups,
+  // the longest run of zeros as "::". A zone (`%eth0`) names an interface of the machine, not the network.
+  const [head, tail] = new URL(`http://[${address.split("%")[0]}]`).hostname.slice(1, -1).split("::");
+  const [left, right] = [head ? head.split(":") : [], tail ? tail.split(":") : []];
+  return tail === undefined ? left : [...left, ...Array(8 - left.length - right.length).fill("0"), ...right];
+}
+
+/** What a visitor is counted by: an IPv4 address itself, and the /64 network an IPv6 address is in. */
+function countedBy(address) {
+  return net.isIP(address) === 6 ? `${ipv6Groups(address).slice(0, 4).join(":")}::/64` : address;
 }
 
 /** Adds one entry of the list, an address or `address/bits`, and says whether it was one. */
@@ -86,7 +103,8 @@ function forwardedVisitor(header, trusted) {
 }
 
 /**
- * The address a request is counted under, and whether it is one visitor's.
+ * The address a request is counted under (for IPv6, the network: `countedBy`), and whether it is one
+ * visitor's.
  *
  * `shared` is true when the address stands for more visitors than one, or may: a named proxy that sent no
  * usable header, an address that was not named and sent the header anyway (a proxy the server was not told
@@ -101,7 +119,7 @@ export function clientAddress(request, trusted = TRUSTED_PROXIES) {
   const peer = plainAddress(request?.socket?.remoteAddress);
   if (!peer) return { address: "unknown", shared: true };
   const header = request.headers?.["x-forwarded-for"];
-  if (!trusts(trusted, peer)) return { address: peer, shared: header !== undefined };
+  if (!trusts(trusted, peer)) return { address: countedBy(peer), shared: header !== undefined };
   const visitor = forwardedVisitor(header, trusted);
-  return visitor ? { address: visitor, shared: false } : { address: peer, shared: true };
+  return visitor ? { address: countedBy(visitor), shared: false } : { address: countedBy(peer), shared: true };
 }
