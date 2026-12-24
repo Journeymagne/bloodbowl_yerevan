@@ -21,6 +21,7 @@ import { MAX_SPP_EDIT_STEPS, VALIDATION_CODES } from "../../src/domain/roster/va
 import { classifyTreasuryChange } from "../../src/domain/roster/ledger.mjs";
 import { stageViolations } from "../../src/domain/roster/stage.mjs";
 import { COACH_TEAM_COLUMNS, coachTeam, hasCoachFunds, hasSeasonHistory, hasFriendlyGames, readPublicTeam } from "../api/team-queries.mjs";
+import { recordRosterEdit } from "../api/roster-edits.mjs";
 import { writeLedgerEntries } from "../api/team-ledger.mjs";
 import { refuseSiteRolls, settleRosterRolls } from "../api/dice-rolls.mjs";
 import { UUID_SOURCE, teamForUser } from "../api/team-access.mjs";
@@ -229,7 +230,8 @@ export async function handleTeamRoutes(request, response, url) {
  * a match (`sppEdits`, actor included): an edit outside a match, which the blob
  * takes as it is saved and the player's history shows. A change of more than
  * MAX_SPP_EDIT_STEPS steps is refused before anything is written, the rolls
- * included. The team the save answers with, like the one a conflict shows, is
+ * included. What the save changed goes last into the administration's history of edits
+ * (`recordRosterEdit`), which refuses nothing. The team the save answers with, like the one a conflict shows, is
  * read in the transaction (`readPublicTeam`), after the writes: GET's shape,
  * `inActiveSeason` included. While the team plays a match, a coach's write is refused (TEAM_IN_MATCH, stage 09a)
  * — after the revision, so a stale tab still hears it was saved elsewhere; the admin's is not (the repair path).
@@ -256,7 +258,7 @@ export async function writeSavedTeam({ teamId, ownerId, name, baseTeamSlug, logo
   try {
     await client.query("BEGIN");
     const locked = (await client.query(
-      `SELECT name, roster, stage, revision, base_team_slug FROM saved_teams
+      `SELECT id, name, roster, stage, revision, base_team_slug, logo_data FROM saved_teams
         WHERE id = $1 AND ($2::uuid IS NULL OR user_id = $2::uuid) FOR UPDATE`,
       [teamId, owner],
     )).rows[0];
@@ -293,6 +295,7 @@ export async function writeSavedTeam({ teamId, ownerId, name, baseTeamSlug, logo
     const entries = classifyTreasuryChange(race, before, roster, { admin: Boolean(actor.admin) });
     await writeLedgerEntries(client, { teamId, opening: before.treasury, entries, actorId: actor.id ?? null });
     await writeMatchEvents(client, { teamId, pairingId: null, events: edits, actorId: actor.id ?? null, settled: true });
+    await recordRosterEdit(client, { team: locked, after: { name, base_team_slug: baseTeamSlug, logo_data: logoData, roster }, actor });
     const team = await readPublicTeam(client, teamId);
     await client.query("COMMIT");
     return { team };

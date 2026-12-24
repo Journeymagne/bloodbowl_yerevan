@@ -24,6 +24,7 @@
 import { removeFallenPlayer, returnFallenPlayer } from "../../src/domain/roster/transfers.mjs";
 import { publicFallen } from "../api/serializers.mjs";
 import { PLAYER_ID_SOURCE, UUID_SOURCE, teamConflict, teamForUser } from "../api/team-access.mjs";
+import { recordRosterEdit } from "../api/roster-edits.mjs";
 import { readPublicTeam } from "../api/team-queries.mjs";
 import { currentUser } from "../auth/session.mjs";
 import { pool } from "../db/pool.mjs";
@@ -96,6 +97,7 @@ export async function writeDeath(client, teamId, user, playerId, cause, revision
   const removed = removeFallenPlayer(team.roster, playerId);
   if (!removed) throw httpError(404, "PLAYER_NOT_FOUND");
   await saveRoster(client, team.id, removed.roster);
+  await recordRosterEdit(client, { team, after: { roster: removed.roster }, actor: { id: user.id, admin }, words: { left: "died" } });
   const { rows } = await client.query(
     `INSERT INTO team_fallen_players (saved_team_id, player, cause, recorded_by, from_match)
      VALUES ($1, $2, $3, $4, false) RETURNING *`,
@@ -145,6 +147,7 @@ export async function returnPlayer(client, teamId, fallenId, user, { admin = fal
   const returned = restored.players.length - (Array.isArray(team.roster?.players) ? team.roster.players.length : 0);
   if (read.players.length !== readablePlayers(team.base_team_slug, team.roster) + returned) throw httpError(422, "FALLEN_NOT_RESTORABLE");
   await saveRoster(client, team.id, restored);
+  await recordRosterEdit(client, { team, after: { roster: restored }, actor: { id: user.id, admin }, words: { joined: "returned" } });
   await client.query("DELETE FROM team_fallen_players WHERE id = $1", [dead.id]);
   return readPublicTeam(client, team.id);
 }
