@@ -1,9 +1,13 @@
 import { currentUser } from "../auth/session.mjs";
 import { httpError, readJson, sendJson } from "../http/responses.mjs";
 import { accessPreparation } from "../season/preparation.mjs";
+import { UUID_SOURCE } from "../api/team-access.mjs";
+
+// A UUID or no route.
+const PREPARATION = new RegExp(`^/api/games/(${UUID_SOURCE})/(preparation|start)$`, "i");
 
 export async function handlePreparationRoutes(request, response, url) {
-  const match = url.pathname.match(/^\/api\/games\/([0-9a-f-]+)\/(preparation|start)$/i);
+  const match = url.pathname.match(PREPARATION);
   if (!match) return false;
   const user = await currentUser(request);
   if (!user) throw httpError(401, "NOT_AUTHORIZED");

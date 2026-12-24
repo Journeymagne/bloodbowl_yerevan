@@ -20,6 +20,16 @@ import { commitSavedTeamToSeason, ensureActiveSeason, loadSeasonBundle, loadUser
 import { addSeasonPairing, createManualRound, generateSwissRound, startSeasonRound, validateSeasonEntry } from "../season/rounds.mjs";
 import { proposeGameResult, setTechnicalReason, updateSeasonPairing } from "../season/games.mjs";
 import { deleteSeasonPairing, deleteSeasonRound } from "../season/history.mjs";
+import { UUID_SOURCE } from "../api/team-access.mjs";
+
+// A UUID or no route: an id that is not one never reaches a query, where it would be a server error.
+const ENTRY = new RegExp(`^/api/season/admin/entries/(${UUID_SOURCE})$`, "i");
+const ROUND = new RegExp(`^/api/season/admin/rounds/(${UUID_SOURCE})$`, "i");
+const ROUND_START = new RegExp(`^/api/season/admin/rounds/(${UUID_SOURCE})/start$`, "i");
+const ROUND_PAIRINGS = new RegExp(`^/api/season/admin/rounds/(${UUID_SOURCE})/pairings$`, "i");
+const FIXTURE = new RegExp(`^/api/season/fixture/(${UUID_SOURCE})$`, "i");
+const PAIRING = new RegExp(`^/api/season/admin/pairings/(${UUID_SOURCE})$`, "i");
+const TECHNICAL_REASON = new RegExp(`^/api/season/admin/pairings/(${UUID_SOURCE})/technical-reason$`, "i");
 
 /** Answer, and say the request is handled — the chain stops at the first true. */
 function send(response, status, payload) {
@@ -79,7 +89,7 @@ async function handleSeasonEntryRoutes(request, response, url) {
     return send(response, 201, await loadSeasonBundle(user));
   }
 
-  const seasonEntryMatch = url.pathname.match(/^\/api\/season\/admin\/entries\/([0-9a-f-]+)$/i);
+  const seasonEntryMatch = url.pathname.match(ENTRY);
   if (seasonEntryMatch && request.method === "DELETE") {
     const user = await currentUser(request);
     if (!user) return sendError(response, 401, "NOT_AUTHORIZED");
@@ -131,7 +141,7 @@ async function handleSeasonRoundRoutes(request, response, url) {
     return send(response, 201, await loadSeasonBundle(user));
   }
 
-  const seasonRoundMatch = url.pathname.match(/^\/api\/season\/admin\/rounds\/([0-9a-f-]+)$/i);
+  const seasonRoundMatch = url.pathname.match(ROUND);
   if (seasonRoundMatch && request.method === "DELETE") {
     const user = await currentUser(request);
     if (!user) return sendError(response, 401, "NOT_AUTHORIZED");
@@ -141,7 +151,7 @@ async function handleSeasonRoundRoutes(request, response, url) {
     return send(response, 200, await loadSeasonBundle(user));
   }
 
-  const seasonRoundStartMatch = url.pathname.match(/^\/api\/season\/admin\/rounds\/([0-9a-f-]+)\/start$/i);
+  const seasonRoundStartMatch = url.pathname.match(ROUND_START);
   if (seasonRoundStartMatch && request.method === "POST") {
     const user = await currentUser(request);
     if (!user) return sendError(response, 401, "NOT_AUTHORIZED");
@@ -161,7 +171,7 @@ async function handleSeasonRoundRoutes(request, response, url) {
  * split falls where the subject changes rather than where the line count did.
  */
 async function handleSeasonPairingRoutes(request, response, url) {
-  const seasonRoundPairingsMatch = url.pathname.match(/^\/api\/season\/admin\/rounds\/([0-9a-f-]+)\/pairings$/i);
+  const seasonRoundPairingsMatch = url.pathname.match(ROUND_PAIRINGS);
   if (seasonRoundPairingsMatch && request.method === "POST") {
     const user = await currentUser(request);
     if (!user) return sendError(response, 401, "NOT_AUTHORIZED");
@@ -172,7 +182,7 @@ async function handleSeasonPairingRoutes(request, response, url) {
     return send(response, 201, await loadSeasonBundle(user));
   }
 
-  const fixtureMatch = url.pathname.match(/^\/api\/season\/fixture\/([0-9a-f-]+)$/i);
+  const fixtureMatch = url.pathname.match(FIXTURE);
   if (fixtureMatch && request.method === "PATCH") {
     const user = await currentUser(request);
     if (!user) return sendError(response, 401, "NOT_AUTHORIZED");
@@ -181,7 +191,7 @@ async function handleSeasonPairingRoutes(request, response, url) {
     return send(response, 200, { game: publicGame((await loadUserGameRows(user.id, fixtureMatch[1], user.is_admin))[0], user.id) });
   }
 
-  const seasonPairingMatch = url.pathname.match(/^\/api\/season\/admin\/pairings\/([0-9a-f-]+)$/i);
+  const seasonPairingMatch = url.pathname.match(PAIRING);
   if (seasonPairingMatch && request.method === "PATCH") {
     const user = await currentUser(request);
     if (!user) return sendError(response, 401, "NOT_AUTHORIZED");
@@ -194,7 +204,7 @@ async function handleSeasonPairingRoutes(request, response, url) {
   }
 
   // A confirmed technical result's reason (stage 12): the reason and its points, nothing else.
-  const technicalReasonMatch = url.pathname.match(/^\/api\/season\/admin\/pairings\/([0-9a-f-]+)\/technical-reason$/i);
+  const technicalReasonMatch = url.pathname.match(TECHNICAL_REASON);
   if (technicalReasonMatch && request.method === "PATCH") {
     const user = await currentUser(request);
     if (!user) return sendError(response, 401, "NOT_AUTHORIZED");

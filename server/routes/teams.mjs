@@ -20,10 +20,10 @@ import { blockingViolations, checkRoster, normalizeDraft, rosterRefusal, teamByS
 import { MAX_SPP_EDIT_STEPS, VALIDATION_CODES } from "../../src/domain/roster/validate.mjs";
 import { classifyTreasuryChange } from "../../src/domain/roster/ledger.mjs";
 import { stageViolations } from "../../src/domain/roster/stage.mjs";
-import { COACH_TEAM_COLUMNS, coachTeam, hasSeasonHistory, hasFriendlyGames, readPublicTeam } from "../api/team-queries.mjs";
+import { COACH_TEAM_COLUMNS, coachTeam, hasCoachFunds, hasSeasonHistory, hasFriendlyGames, readPublicTeam } from "../api/team-queries.mjs";
 import { writeLedgerEntries } from "../api/team-ledger.mjs";
 import { refuseSiteRolls, settleRosterRolls } from "../api/dice-rolls.mjs";
-import { UUID_SOURCE } from "../api/team-access.mjs";
+import { UUID_SOURCE, teamForUser } from "../api/team-access.mjs";
 import { writeMatchEvents } from "../season/match-events-store.mjs";
 import { refuseWhilePlaying } from "../season/live-match.mjs";
 import { sppEdits } from "../../src/domain/post-match/events.mjs";
@@ -181,14 +181,18 @@ export async function handleTeamRoutes(request, response, url) {
   if (teamMatch && request.method === "DELETE") {
     const user = await currentUser(request);
     if (!user) return sendError(response, 401, "NOT_AUTHORIZED");
+    // Whose it is comes first: a team that is not this coach's is not found, and nothing is said of its history.
+    const team = await teamForUser(pool, teamMatch[1], user);
     // A team that has played in a season cannot be deleted: its matches are
     // its opponents' results too. The RESTRICT constraint behind this would
-    // stop it anyway, but as a 500 nobody can act on.
-    if (await hasSeasonHistory(pool, teamMatch[1])) {
+    // stop it anyway, but as a 500 nobody can act on. The same for a transfer of Coach's Safe.
+    if (await hasSeasonHistory(pool, team.id)) {
       return sendError(response, 409, "TEAM_IN_SEASON_CANNOT_BE_DELETED");
     }
-    if (await hasFriendlyGames(pool, teamMatch[1])) return sendError(response, 409, "TEAM_IN_FRIENDLY_GAMES");
-    await pool.query(`DELETE FROM saved_teams WHERE id = $1 AND user_id = $2`, [teamMatch[1], user.id]);
+    if (await hasFriendlyGames(pool, team.id)) return sendError(response, 409, "TEAM_IN_FRIENDLY_GAMES");
+    if (await hasCoachFunds(pool, team.id)) return sendError(response, 409, "TEAM_HAS_COACH_FUNDS");
+    const deleted = await pool.query(`DELETE FROM saved_teams WHERE id = $1 AND user_id = $2`, [team.id, user.id]);
+    if (!deleted.rowCount) return sendError(response, 404, "TEAM_NOT_FOUND"); // deleted since it was read
     return send(response, 200, { ok: true });
   }
 
@@ -204,10 +208,10 @@ export async function handleTeamRoutes(request, response, url) {
  * while that still matches, and a mismatch answers 409 with the team as it now
  * stands, so the interface can offer a choice instead of guessing.
  *
- * A body with no revision writes unconditionally. That is deliberate rather
- * than an oversight: admin paths create teams without ever having read one,
- * and refusing them would break flows this step is not about. Every path a
- * coach edits through autosaves, and autosave sends it.
+ * A coach's save must carry the revision: one without it is refused (400 FIELD_INVALID), since a write
+ * that names no copy of the team would land on whatever is there. An administrator's body with no
+ * revision still writes unconditionally. That is deliberate rather than an oversight: admin paths
+ * create teams without ever having read one, and refusing them would break flows this step is not about.
  *
  * It is one transaction: the row is locked for the length of the write, and the
  * revision is compared against the locked row, so nothing can move it between
@@ -230,12 +234,15 @@ export async function handleTeamRoutes(request, response, url) {
  * `inActiveSeason` included. While the team plays a match, a coach's write is refused (TEAM_IN_MATCH, stage 09a)
  * — after the revision, so a stale tab still hears it was saved elsewhere; the admin's is not (the repair path).
  * A rename to a name over the maximum is refused for both (`refuseLongTeamName`), after the revision too; a
- * save that keeps the name the team has is not asked how long it is.
+ * save that keeps the name the team has is not asked how long it is. A coach's save keeps the team's race
+ * (409 TEAM_RACE_FIXED, after the revision as well): the race is chosen when the team is made, and a squad
+ * of another race is another team. An administrator's may change it.
  *
  * @param {string|null} ownerId restricts the write to one owner; null for admin
  * @param {{id?: string, admin?: boolean}} [actor] who is writing
  * @returns {Promise<{team: object}|{conflict: object}|null>} null when no such team
- * @throws {Error} a 400 TEAM_NAME_TOO_LONG for a rename over the maximum;
+ * @throws {Error} a 400 FIELD_INVALID {field: "revision"} for a coach's save without one;
+ *   a 400 TEAM_NAME_TOO_LONG for a rename over the maximum; a 409 TEAM_RACE_FIXED for a coach's change of race;
  *   a 422 STAGE_PURCHASE_LOCKED when a coach buys what the stage forbids;
  *   a 422 ROSTER_BREAKS_THE_RULES (SPP_EDIT_TOO_LARGE) for an SPP change too large for one save;
  *   a 422 DICE_ROLL_MISMATCH or 409 DICE_ROLL_USED for a site roll the save cannot take;
@@ -243,6 +250,7 @@ export async function handleTeamRoutes(request, response, url) {
  */
 export async function writeSavedTeam({ teamId, ownerId, name, baseTeamSlug, logoData, roster, revision, actor = {} }) {
   const expected = Number.isInteger(revision) ? revision : null;
+  if (!actor.admin && expected === null) throw httpError(400, "FIELD_INVALID", { field: "revision" });
   const owner = ownerId ?? null;
   const client = await pool.connect();
   try {
@@ -262,6 +270,7 @@ export async function writeSavedTeam({ teamId, ownerId, name, baseTeamSlug, logo
       return { conflict: current };
     }
     if (name !== locked.name) refuseLongTeamName(name);
+    if (!actor.admin && baseTeamSlug !== locked.base_team_slug) throw httpError(409, "TEAM_RACE_FIXED");
     if (!actor.admin) await refuseWhilePlaying(client, teamId);
     const before = normalizeDraft(locked.roster);
     if (!actor.admin) protectAdminEdits(before, roster);

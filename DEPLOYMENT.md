@@ -165,6 +165,79 @@ unbraced single-site shorthand, wrap it in `{ }` first. Caddy provisions
 the Let's Encrypt certificate for the new domain automatically on first
 request; no certbot step is needed.
 
+### Telling visitors apart behind Caddy (`TRUSTED_PROXIES`)
+
+Node hears every public request from Caddy's container, so out of the box
+what the server counts per address (wrong passwords at sign-in, registrations,
+open `/play` rooms) is counted for all visitors together. To count per
+visitor, name Caddy's network in `/etc/bloodbowl-league/.env` and restart:
+
+```bash
+docker network inspect paint-day-tracker-prod_default --format '{{json .IPAM.Config}}'
+# put the Subnet into /etc/bloodbowl-league/.env, e.g.
+#   TRUSTED_PROXIES=172.18.0.0/16
+before=$(wc -l < ~/.pm2/logs/bloodbowl-league-error.log)   # for the check below
+pm2 restart bloodbowl-league
+```
+
+The value is a list of addresses and subnets, separated by commas or spaces.
+A request that comes from one of them is counted under the last address in
+its `X-Forwarded-For` header: the one the proxy itself heard from, which
+Caddy's `reverse_proxy` writes there on every request. Nothing else in the
+header is read, and the header of a request from anywhere else is not read
+at all. An IPv6 visitor is counted by the /64 network the address is in.
+
+Whatever is named is believed about who is asking, and a subnet names every
+machine in it. Caddy's own address is enough when it is fixed; the subnet is
+the practical choice when the container's address changes with a restart, and
+then every container of that network is taken at its word. An entry that
+names every address there is (`0.0.0.0/0`, `::/0`) is refused.
+
+To check it, read what the server wrote after the restart. pm2 keeps two logs
+for the app, neither with times: the output log, where the `[startup]` lines
+are, and the error log, where every `[config]` line is. `pm2 logs` prints the
+two one after the other, so a `[config]` line it shows may be left from an
+earlier start. Hence `before` above: how long the error log was before this
+one. In the same shell:
+
+```bash
+pm2 logs bloodbowl-league --out --lines 20 --nostream
+# sign in on the site once, then read what this start added to the error log:
+tail -n +"$((before + 1))" ~/.pm2/logs/bloodbowl-league-error.log
+```
+
+(`pm2 describe bloodbowl-league` names the two files if they are kept
+elsewhere.)
+
+The newest `[startup]` block has a line `X-Forwarded-For is read from the
+proxies TRUSTED_PROXIES names: …` with the entries as the server understood
+them (or `TRUSTED_PROXIES names no proxy …` when the variable did not reach
+it). An entry that is not an address or a subnet is named in a `[config]`
+line among those `tail` prints, and left out. No `[config]` line there about
+a request means visitors are told apart. Two can appear, once each for an
+address:
+
+- `a request from … came with X-Forwarded-For, and TRUSTED_PROXIES does not
+  name that address`: the address in it is Caddy's and the list does not cover
+  it. Add it, or its network.
+- `the proxy at … passed on a request it heard from …, which TRUSTED_PROXIES
+  names too`: Caddy heard that request from inside its own network, usually
+  from the network's gateway. Docker does this for connections it forwards
+  itself instead of routing them, IPv6 ones to a network without IPv6 among
+  them. Those visitors cannot be told apart and are counted together, as
+  everyone was before. The others are counted each on their own; the
+  ceilings that hold for everyone together (below, and the number of `/play`
+  rooms the server keeps) are filled by both.
+
+Without the variable the server behaves as it did before it existed. With it,
+two ceilings for all visitors together stay: ten times the per-visitor limit,
+for wrong passwords at one account and for registrations ("Регистрация и
+лимиты" in `docs/project-context.md`).
+
+This is for counting only. Maintenance mode lets through only requests whose
+connection comes from the server itself, and does not read the header
+("Maintenance Mode" below).
+
 ### GitHub secrets
 
 Already set (as of this deploy) in the `Journeymagne/bloodbowl_yerevan`

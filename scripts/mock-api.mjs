@@ -9,7 +9,8 @@
  *   :5174  bloodbowl-mock-api          a coach with five teams and six matches
  *   :5175  bloodbowl-mock-api-admin    MOCK_ADMIN=1, the same coach as an administrator
  *   :5176  bloodbowl-mock-api-empty    MOCK_EMPTY=1, a coach with no team and no match
- * MOCK_PORT picks the port. The launch configs set these through `env` (as the
+ * MOCK_PORT picks the port (0: one the system picks, named in the line the mock prints
+ * as it starts; test/mock-team-delete.test.mjs). The launch configs set these through `env` (as the
  * release 2.1.0 maintenance config did): the config format names a command and
  * its arguments, not an environment, and `npx --yes cross-env` fetched an
  * unpinned package from the registry at every start.
@@ -61,11 +62,12 @@
  *                                checked against the race.
  *   DELETE /api/teams/:id        a team of the active season or of a past one is 409
  *                                TEAM_IN_SEASON_CANNOT_BE_DELETED (t1, t2, t3, t5); any other
- *                                (t4, a team made here) goes off the list: `{ok: true}`, which,
- *                                like the server, an id nobody has gets too.
- *   PATCH /api/teams/:id         a save of any team, held as the server holds it (scripts/mock/treasury.mjs):
- *                                an integer `revision` that is not the team's is 409 TEAM_SAVED_ELSEWHERE
- *                                with the team; a re-roll the stage forbids is 422 STAGE_PURCHASE_LOCKED;
+ *                                (t4, a team made here) goes off the list: `{ok: true}`. An id
+ *                                nobody has is 404 TEAM_NOT_FOUND, as on the server.
+ *   PATCH /api/teams/:id         a save of any team, held as the server holds a coach's (scripts/mock/treasury.mjs):
+ *                                no integer `revision` is 400 FIELD_INVALID, one that is not the team's 409
+ *                                TEAM_SAVED_ELSEWHERE with the team, another race 409 TEAM_RACE_FIXED; a re-roll
+ *                                the stage forbids is 422 STAGE_PURCHASE_LOCKED;
  *                                else `{team}` with the revision one up and the treasury's change journaled.
  *                                The roster rules (`checkRoster`) are not applied: a roster the server
  *                                would refuse with 422 ROSTER_BREAKS_THE_RULES is kept.
@@ -426,10 +428,10 @@ function makeTeam(body) {
   return reply({ team: made }, 201);
 }
 
-/** `DELETE /api/teams/:id`: a team that has played a season stays, any other goes; an id nobody has is no error, as on the server. */
+/** `DELETE /api/teams/:id`: a team that has played a season stays, any other goes; an id nobody has is 404, as on the server. */
 function deleteTeam(id) {
   const index = teams.findIndex((item) => item.id === id);
-  if (index === -1) return reply({ ok: true });
+  if (index === -1) return refuse(404, "TEAM_NOT_FOUND");
   if (teams[index].inActiveSeason || pastSeasonTeamIds.has(id)) return refuse(409, "TEAM_IN_SEASON_CANNOT_BE_DELETED");
   teams.splice(index, 1);
   return reply({ ok: true });
@@ -523,4 +525,4 @@ const server = http.createServer(async (request, response) => {
 
 // The loopback address only: it answers with whatever is signed in to anyone who asks, so
 // it must not be reachable from the network the machine is on.
-server.listen(port, "127.0.0.1", () => console.log(`mock api on http://127.0.0.1:${port}`));
+server.listen(port, "127.0.0.1", () => console.log(`mock api on http://127.0.0.1:${server.address().port}`));

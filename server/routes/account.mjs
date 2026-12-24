@@ -12,12 +12,13 @@
 import { checkPreferences, mergePreferences } from "../api/preferences.mjs";
 import { changesEnvProfile, isEnvAdmin } from "../auth/admin-account.mjs";
 import { normalizeLogin, publicUser } from "../api/serializers.mjs";
-import { attemptKey, checkLoginAttempt, clearLoginAttempts, recordFailedLogin } from "../auth/rate-limit.mjs";
-import { bearerToken, currentUser, hashPassword, hashToken, verifyPassword } from "../auth/session.mjs";
+import { checkAttempts, clearAttempts, guessKeys, recordAttempts } from "../auth/rate-limit.mjs";
+import { clientAddress } from "../http/client-address.mjs";
+import { bearerToken, currentUser, hashPasswordQueued, hashToken, verifyPasswordQueued } from "../auth/session.mjs";
 import { pool } from "../db/pool.mjs";
 import { withTransaction } from "../db/transaction.mjs";
 import { httpError, readJson, sendJson } from "../http/responses.mjs";
-import { LOGIN_MAX_LENGTH, LOGIN_MIN_LENGTH, PASSWORD_MIN_LENGTH, TELEGRAM_MAX_LENGTH } from "../../src/domain/account.mjs";
+import { LOGIN_MAX_LENGTH, LOGIN_MIN_LENGTH, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, TELEGRAM_MAX_LENGTH } from "../../src/domain/account.mjs";
 
 /**
  * Whether `teamId` is one of `userId`'s own teams. A plain read, on purpose: it takes no lock on the
@@ -118,11 +119,12 @@ async function savePreferences(request, response) {
  * a phone left unlocked must not be enough to take the account over.
  *
  * Guessing it is guessing the login, so it is counted the way a login is: under the user's account
- * (`attemptKey`), in the same counter `POST /api/auth/login` uses, and a user who has used up the
- * attempts gets the same 429 the login gives. The account and not the name, so that renaming it, even
- * twice at once, gives nothing back. The limit is looked at before the password is verified,
- * not after: verifying is the expensive part (scrypt, on the one thread), and refusing to is the point.
+ * (`guessKeys`), in the same counters `POST /api/auth/login` uses for the same visitor, and a user who has
+ * used up the attempts gets the same 429 the login gives. The account and not the name, so that renaming it,
+ * even twice at once, gives nothing back. The limit is looked at, and the guess counted, before the
+ * password is verified, not after: verifying is the expensive part (scrypt), and refusing to is the point.
  *
+ * @param {object} request whose address the guesses are counted from
  * @param {object} user as `currentUser` returns it
  * @param {unknown} currentPassword what the request says the password is. Anything that is not a string
  *   is wrong, and is not turned into one: a number that spells the password does not know it.
@@ -130,15 +132,17 @@ async function savePreferences(request, response) {
  *   403 CURRENT_PASSWORD_WRONG, which counts as a failed login. 403 and not 401: the session is fine,
  *   it is the password that is wrong.
  */
-function requireCurrentPassword(user, currentPassword) {
-  const key = attemptKey(user.login_key, user);
-  const attempt = checkLoginAttempt(key);
+async function requireCurrentPassword(request, user, currentPassword) {
+  const keys = guessKeys(user.login_key, user, clientAddress(request).address);
+  const attempt = checkAttempts(keys);
   if (!attempt.allowed) throw httpError(429, "TOO_MANY_LOGIN_ATTEMPTS", {}, { retryAfterSeconds: attempt.retryAfterSeconds });
-  if (typeof currentPassword !== "string" || !verifyPassword(currentPassword, user.password_hash)) {
-    recordFailedLogin(key);
+  // Counted before it is worked out, as a sign-in's is: the work waits its turn, and requests made together
+  // would otherwise all get past the limit.
+  recordAttempts(keys);
+  if (typeof currentPassword !== "string" || !(await verifyPasswordQueued(currentPassword, user.password_hash))) {
     throw httpError(403, "CURRENT_PASSWORD_WRONG");
   }
-  clearLoginAttempts(key);
+  clearAttempts(keys);
 }
 
 /**
@@ -187,7 +191,8 @@ async function writeProfile(db, params) {
  * A new password and the end of every other session are one transaction, the user's row first, so a
  * login that is already taken (409) or a write that fails leaves the old password and every session as
  * they were. The session that made the request goes on. The new password is hashed before the
- * transaction opens: scrypt blocks the thread, and the user's row is not to be held while it does.
+ * transaction opens: hashing waits its turn and takes its time (`hashPasswordQueued`), and the user's
+ * row is not to be held while it does.
  */
 async function updateProfile(request, response) {
   const user = await currentUser(request);
@@ -203,14 +208,16 @@ async function updateProfile(request, response) {
   if (!telegram) throw httpError(400, "TELEGRAM_REQUIRED");
   if (telegram !== user.telegram && telegram.length > TELEGRAM_MAX_LENGTH) throw httpError(400, "TELEGRAM_TOO_LONG", { limit: TELEGRAM_MAX_LENGTH });
   if (password && password.length < PASSWORD_MIN_LENGTH) throw httpError(400, "PASSWORD_TOO_SHORT");
+  // A password the settings took and a sign-in could not carry would lock its coach out.
+  if (password.length > PASSWORD_MAX_LENGTH) throw httpError(400, "PASSWORD_TOO_LONG", { limit: PASSWORD_MAX_LENGTH });
   if (password && isEnvAdmin(user)) throw httpError(409, "ADMIN_PASSWORD_FROM_ENV");
   if (changesEnvProfile(user, { login, telegram })) throw httpError(409, "ADMIN_PROFILE_FROM_ENV");
-  if (password) requireCurrentPassword(user, body.currentPassword);
+  if (password) await requireCurrentPassword(request, user, body.currentPassword);
 
   const params = [user.id, login, normalizeLogin(login), telegram];
   let updated;
   if (password) {
-    params.push(hashPassword(password));
+    params.push(await hashPasswordQueued(password));
     updated = await withTransaction(async (client) => {
       const row = await writeProfile(client, params);
       await client.query("DELETE FROM sessions WHERE user_id = $1 AND token_hash <> $2", [user.id, hashToken(bearerToken(request))]);

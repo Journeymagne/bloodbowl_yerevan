@@ -448,6 +448,19 @@ test("a deleted team leaves the list read again; a refused one stays, with the s
   api.assertAnswered();
 });
 
+test("a team the server no longer has is the end a delete was after: it leaves the list like one deleted now", async () => {
+  coach([{ id: "t1" }, { id: "t2" }]);
+  // Deleted in another tab, or by a request whose answer was lost and which is sent again.
+  api.reply("DELETE /api/teams/t2", 404, { error: { code: "TEAM_NOT_FOUND", params: {}, message: "x" } });
+  api.reply("GET /api/teams", 200, { teams: [{ id: "t1" }] });
+  api.reply("GET /api/games", 200, { games: [] });
+  assert.deepEqual(await teams.deleteTeam("t2"), {});
+  assert.deepEqual(ids(), ["t1"]);
+  assert.equal(state.season.loaded, false);
+  assert.deepEqual(api.calls.map((call) => call.key).slice(-3), ["DELETE /api/teams/t2", "GET /api/teams", "GET /api/games"]);
+  api.assertAnswered();
+});
+
 test("a team is deleted at the address the caller names (an admin's), and a lost answer is a refusal", async () => {
   coach([{ id: "t1" }]);
   api.fail("DELETE /api/admin/teams/t9");

@@ -27,20 +27,22 @@ let reference = null;
  *
  * @param {string} method
  * @param {string} path with its query string
- * @param {{token?: string, body?: unknown, raw?: string, address?: string}} [options] a session token, and a body
- *   sent as JSON — or `raw`, a body sent as it is written, for one that is not JSON; `address` is where the
- *   connection came from (`request.socket.remoteAddress`): without it the request has no socket at all
+ * @param {{token?: string, body?: unknown, raw?: string, address?: string, forwardedFor?: string}} [options] a session
+ *   token, and a body sent as JSON — or `raw`, a body sent as it is written, for one that is not JSON; `address`
+ *   is where the connection came from (`request.socket.remoteAddress`): without it the request has no socket at
+ *   all; `forwardedFor` is the `X-Forwarded-For` header a proxy, or a visitor, sent with it
  * @returns {Promise<{status: number, body: any, headers: Record<string, string>}>} `body` is the
  *   parsed JSON of a JSON answer (`application/json`), the bytes (a Buffer) of any other, null when there
  *   is none; header names are lower-case
  */
-export async function callApi(method, path, { token, body, raw, address } = {}) {
+export async function callApi(method, path, { token, body, raw, address, forwardedFor } = {}) {
   reference ??= loadTeamReference(rootDir); // the race tables the roster rules read, loaded once
   await reference;
   const sent = raw ?? (body === undefined ? undefined : JSON.stringify(body));
   const request = Readable.from(sent === undefined ? [] : [Buffer.from(sent)]);
   Object.assign(request, { method, url: path, headers: token ? { authorization: `Bearer ${token}` } : {} });
   if (address) request.socket = { remoteAddress: address };
+  if (forwardedFor !== undefined) request.headers["x-forwarded-for"] = forwardedFor;
   const headers = {};
   let status = null, answer = null;
   const setHeader = (name, value) => { headers[name.toLowerCase()] = value; };

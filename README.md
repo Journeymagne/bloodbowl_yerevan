@@ -196,6 +196,7 @@ Useful environment variables in `.env`:
 - `POSTGRES_PORT`, `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` - database settings.
 - `ADMIN_LOGIN`, `ADMIN_PASSWORD`, `ADMIN_TELEGRAM` - seeded site admin account. Its login, password, Telegram and rights live here only: the site shows them read only.
 - `REHEARSAL_PASSWORD` - the password every account of a rehearsal copy gets (below).
+- `TRUSTED_PROXIES` - the reverse proxy in front of the server, as addresses or subnets; with it the server counts sign-in attempts, registrations and `/play` rooms per visitor instead of for everyone behind the proxy together. Not needed locally; see `DEPLOYMENT.md`.
 
 `npm run postgres:up` starts only Postgres from `docker-compose.yml`. `npm start` builds the reference data and starts the site/API locally. The server reads `.env` and connects to Postgres through `localhost:${POSTGRES_PORT}`.
 

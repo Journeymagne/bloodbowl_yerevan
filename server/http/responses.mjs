@@ -11,6 +11,7 @@
  */
 import { brotliCompressSync, constants as zlibConstants, gzipSync } from "node:zlib";
 
+import { positiveIntegerFromEnv } from "../config/env-number.mjs";
 import { httpError } from "./errors.mjs";
 
 // Re-exported: every route already takes its response helpers from here, and
@@ -23,9 +24,11 @@ const compressionMinBytes = Number(process.env.COMPRESSION_MIN_BYTES || 1024);
  * This used to read the stream to its end with no limit: one endless body was
  * enough to exhaust the process, and the process is single. 3 MB is well above
  * the largest real roster — a team with a logo runs to tens of kilobytes — and
- * the body is refused as it arrives, so it is never buffered.
+ * the body is refused as it arrives, so it is never buffered. A value that is no such number would
+ * compare false with every size and take a route's own, smaller limit with it (`readJson`), so the
+ * default stands in its place (`positiveIntegerFromEnv`).
  */
-const maxRequestBodyBytes = Number(process.env.MAX_REQUEST_BODY_BYTES || 3 * 1024 * 1024);
+const maxRequestBodyBytes = positiveIntegerFromEnv("MAX_REQUEST_BODY_BYTES", 3 * 1024 * 1024);
 
 const compressibleTypes = [
   "text/",
@@ -98,19 +101,22 @@ export function sendJson(response, status, payload) {
  * for every route.
  *
  * @param {import("node:http").IncomingMessage} request
+ * @param {{limitBytes?: number}} [options] a limit of the route's own, below the server's: a route that
+ *   reads a few short fields has no use for megabytes
  * @returns {Promise<object>}
  * @throws 413 BODY_TOO_LARGE; 400 FIELD_INVALID `{ field: "body" }`
  */
-export async function readJson(request) {
+export async function readJson(request, { limitBytes = maxRequestBodyBytes } = {}) {
+  const limit = Math.min(limitBytes, maxRequestBodyBytes);
   const chunks = [];
   let size = 0;
   for await (const chunk of request) {
     size += chunk.length;
-    if (size > maxRequestBodyBytes) {
+    if (size > limit) {
       // Stop reading but leave the socket alone: destroying it here means the
       // client sees a reset instead of the 413 explaining what happened.
       request.pause();
-      throw httpError(413, "BODY_TOO_LARGE", { limitKb: Math.floor(maxRequestBodyBytes / 1024) });
+      throw httpError(413, "BODY_TOO_LARGE", { limitKb: Math.floor(limit / 1024) });
     }
     chunks.push(chunk);
   }

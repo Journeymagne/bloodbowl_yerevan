@@ -11,13 +11,14 @@
  *                                 a revision that is not the team's is 409 TEAM_SAVED_ELSEWHERE with the
  *                                 team; a treasury below zero is 422 ROSTER_BREAKS_THE_RULES
  *                                 (TREASURY_INVALID); else 201 `{team, entry}`, the revision one up.
- *   PATCH /api/teams/:id          a save of any team: an integer `revision` that is not the team's is 409
- *                                 (a body without one writes unconditionally, as the server does); a
- *                                 re-roll the stage does not allow is 422 STAGE_PURCHASE_LOCKED, and a
- *                                 treasury below zero 422 ROSTER_BREAKS_THE_RULES (TREASURY_INVALID, as a
- *                                 hire the treasury cannot pay is); else the name, race, logo and roster are
- *                                 stored, the lines `classifyTreasuryChange` finds (a hire, a cancelled
- *                                 purchase, a sale) are written, and the answer is `{team}`.
+ *   PATCH /api/teams/:id          a save of any team, a coach's as the server holds it: a body without an
+ *                                 integer `revision` is 400 FIELD_INVALID `revision`, one that is not the
+ *                                 team's 409 TEAM_SAVED_ELSEWHERE with the team, another race than the team's
+ *                                 409 TEAM_RACE_FIXED; a re-roll the stage does not allow is 422
+ *                                 STAGE_PURCHASE_LOCKED, and a treasury below zero 422 ROSTER_BREAKS_THE_RULES
+ *                                 (TREASURY_INVALID, as a hire the treasury cannot pay is); else the name,
+ *                                 logo and roster are stored, the lines `classifyTreasuryChange` finds (a
+ *                                 hire, a cancelled purchase, a sale) are written, and the answer is `{team}`.
  *
  * The history of each team lives in memory with the teams. Two are given one when the routes are made
  * (and nothing under MOCK_EMPTY, which has no team): t1 six lines, ending at its treasury, and t5 a sponsor's.
@@ -131,22 +132,22 @@ function addEntry(store, found, body) {
   return reply({ team: found, entry }, 201);
 }
 
-/** `PATCH`: the team body's checks (`readTeamBody`), then the revision, the stage, the treasury, and the write with its lines. */
+/** `PATCH`: the team body's checks (`readTeamBody`), then the revision, the race, the stage, the treasury, and the write with its lines. */
 async function save(store, found, body) {
   const name = String(body.name ?? "").trim();
   const baseTeamSlug = String(body.baseTeamSlug ?? "").trim();
   if (!name) return refuse(400, "TEAM_NAME_REQUIRED");
   if (!baseTeamSlug) return refuse(400, "BASE_TEAM_REQUIRED");
-  if (Number.isInteger(body.revision) && body.revision !== found.revision) return savedElsewhere(found);
+  if (!Number.isInteger(body.revision)) return refuse(400, "FIELD_INVALID", { field: "revision" });
+  if (body.revision !== found.revision) return savedElsewhere(found);
+  if (baseTeamSlug !== found.baseTeamSlug) return refuse(409, "TEAM_RACE_FIXED");
   const before = normalizeDraft(found.roster);
   const roster = normalizeDraft(body.roster ?? {});
   const [locked] = stageViolations(before, roster, found.stage);
   if (locked) return refuse(422, "STAGE_PURCHASE_LOCKED", locked.params);
   if (!isMoneyAmount(roster.treasury)) return reply({ ...errorPayload("ROSTER_BREAKS_THE_RULES"), violations: [{ code: VALIDATION_CODES.TREASURY_INVALID, params: {} }] }, 422);
-  // The race prices a sale; after a race change the old squad has no price here.
-  const race = found.baseTeamSlug === baseTeamSlug ? teamBySlug(baseTeamSlug) : null;
-  const rows = ledgerRows(before.treasury, classifyTreasuryChange(race, before, roster));
-  Object.assign(found, { name, baseTeamSlug, logoData: body.logoData ? String(body.logoData) : null, roster: body.roster ?? {}, revision: found.revision + 1, updatedAt: new Date().toISOString() });
+  const rows = ledgerRows(before.treasury, classifyTreasuryChange(teamBySlug(baseTeamSlug), before, roster));
+  Object.assign(found, { name, logoData: body.logoData ? String(body.logoData) : null, roster: body.roster ?? {}, revision: found.revision + 1, updatedAt: new Date().toISOString() });
   const stamp = Date.now();
   appendLines(store, found.id, rows, (row, index) => stamp + index);
   return reply({ team: found });

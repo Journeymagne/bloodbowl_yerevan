@@ -234,10 +234,15 @@ test("a treasury edited by hand is manual without a reason; on the admin route i
   });
 });
 
+// A race change is the administrator's to make: a coach's save keeps the race the team has (test/team-save-rules.test.mjs).
 test("a race change journals the whole difference as one line, not as sales of the old squad", async () => {
+  await withDatabase({ slug: "teams/dwarf", stored: { players: [{ id: "d1", rowIndex: 0, name: "Dwarf" }] }, user: admin }, async (db) => {
+    await handleAdminRoutes(patch({ players: [], treasury: 90 }), response(), adminUrl);
+    assert.deepEqual(ledger(db), [[TEAM, -10, 90, "admin", null, null, null, admin.id]]);
+  });
   await withDatabase({ slug: "teams/dwarf", stored: { players: [{ id: "d1", rowIndex: 0, name: "Dwarf" }] } }, async (db) => {
-    await handleTeamRoutes(patch({ players: [], treasury: 90 }), response(), teamUrl());
-    assert.deepEqual(ledger(db), [[TEAM, -10, 90, "manual", null, null, null, coach.id]]);
+    await assert.rejects(handleTeamRoutes(patch({ players: [], treasury: 90 }), response(), teamUrl()), { status: 409, code: "TEAM_RACE_FIXED" });
+    assert.deepEqual([wrote(db), ledger(db)], [false, []], "a coach's is refused, and journals nothing");
   });
 });
 

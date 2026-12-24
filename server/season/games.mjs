@@ -56,15 +56,44 @@ export async function proposeGameResult(pairingId, userId, body, isAdmin = false
     nullableInteger(body.awayCasualties, "Away casualties"),
   ];
   if (values.some((value) => value === null || value === undefined)) throw httpError(400, "RESULT_NEEDS_BOTH_TEAMS");
-  await withGameResultLock(pairingId, client => client.query(
-    `UPDATE season_pairings
-     SET result_status = 'awaiting_confirmation', proposed_by_user_id = $2,
-         proposed_home_touchdowns = $3, proposed_away_touchdowns = $4,
-         proposed_home_casualties = $5, proposed_away_casualties = $6,
-         proposed_at = now(), updated_at = now()
-     WHERE id = $1`,
-    [pairingId, userId, ...values],
-  ));
+  await withGameResultLock(pairingId, async (client) => {
+    // What the other coach confirms is what is stored when they answer. So a coach's result that waits for
+    // that answer is not theirs to replace — asked of the locked row, so that two sent together are one
+    // result and one refusal — nor theirs to take back (`respondToGameProposal`). The opponent may answer
+    // with a result of their own; an administrator may always.
+    const { rows: [waiting] } = await client.query("SELECT result_status, proposed_by_user_id FROM season_pairings WHERE id = $1", [pairingId]);
+    if (!isAdmin && waiting?.result_status === "awaiting_confirmation" && waiting.proposed_by_user_id === userId) {
+      throw httpError(409, "RESULT_AWAITS_CONFIRMATION");
+    }
+    await client.query(
+      `UPDATE season_pairings
+       SET result_status = 'awaiting_confirmation', proposed_by_user_id = $2,
+           proposed_home_touchdowns = $3, proposed_away_touchdowns = $4,
+           proposed_home_casualties = $5, proposed_away_casualties = $6,
+           proposed_at = now(), updated_at = now()
+       WHERE id = $1`,
+      [pairingId, userId, ...values],
+    );
+  });
+}
+
+/** The result that waits on a pairing, read from its row and holding it: what an answer is asked of. */
+async function lockedProposal(client, pairingId) {
+  const { rows: [row] } = await client.query(
+    `SELECT result_status, proposed_by_user_id, proposed_home_touchdowns, proposed_away_touchdowns,
+            proposed_home_casualties, proposed_away_casualties
+     FROM season_pairings WHERE id = $1 FOR UPDATE`,
+    [pairingId],
+  );
+  return row;
+}
+
+/** Refuses an answer where no result waits for one, and a coach's answer to their own. */
+function assertAnswerable(pairing, userId, accept, isAdmin) {
+  if (pairing?.result_status !== "awaiting_confirmation") throw httpError(409, "NO_RESULT_AWAITING_CONFIRMATION");
+  if (!isAdmin && pairing.proposed_by_user_id === userId) {
+    throw httpError(409, accept ? "PROPOSER_CANNOT_CONFIRM" : "RESULT_AWAITS_CONFIRMATION");
+  }
 }
 
 /**
@@ -76,31 +105,45 @@ export async function proposeGameResult(pairingId, userId, body, isAdmin = false
  * still can, because that is what an administrator is for when a coach has
  * gone quiet. Step 14.1.
  *
+ * **Nor reject it.** A proposal taken back could be followed by another, and the
+ * opponent, who has the first in front of them, would confirm the second. So a
+ * result that waits is the opponent's to refuse (409 RESULT_AWAITS_CONFIRMATION
+ * for its own coach), and an administrator's.
+ *
  * Accepting writes the result and the confirmation **in one transaction**. It
  * used to be two statements: a failure between them left a pairing carrying a
  * score with a status that said nobody had agreed to it. Step 14.2.
+ *
+ * **The answer is to the result that waits when it is taken.** Whether there is
+ * one, and whose it is, is asked again of the pairing's locked row, and a
+ * confirmation stores what that row proposes: another request may have changed
+ * the pairing since this one first read it (a result in place of the one that
+ * waited, the other answer). Two answers sent together are one answer and one
+ * refusal.
  */
 export async function respondToGameProposal(pairingId, userId, accept, isAdmin = false) {
   const game = (await loadUserGameRows(userId, pairingId, isAdmin))[0];
   if (!game) throw httpError(404, "GAME_NOT_FOUND");
   if (!isAdmin) ensurePlayerCanSubmitGame(game);
-  if (game.result_status !== "awaiting_confirmation") throw httpError(409, "NO_RESULT_AWAITING_CONFIRMATION");
-  if (accept && !isAdmin && game.proposed_by_user_id === userId) {
-    throw httpError(409, "PROPOSER_CANNOT_CONFIRM");
-  }
+  assertAnswerable(game, userId, accept, isAdmin);
   if (!accept) {
-    await withGameResultLock(pairingId, client => client.query(`UPDATE season_pairings SET result_status = 'rejected', updated_at = now() WHERE id = $1`, [pairingId]));
+    await withGameResultLock(pairingId, async (client) => {
+      assertAnswerable(await lockedProposal(client, pairingId), userId, accept, isAdmin);
+      await client.query(`UPDATE season_pairings SET result_status = 'rejected', updated_at = now() WHERE id = $1`, [pairingId]);
+    });
     return;
   }
 
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
+    const waiting = await lockedProposal(client, pairingId);
+    assertAnswerable(waiting, userId, accept, isAdmin);
     await updateSeasonPairing(game.season_id, pairingId, {
-      homeTouchdowns: game.proposed_home_touchdowns,
-      awayTouchdowns: game.proposed_away_touchdowns,
-      homeCasualties: game.proposed_home_casualties,
-      awayCasualties: game.proposed_away_casualties,
+      homeTouchdowns: waiting.proposed_home_touchdowns,
+      awayTouchdowns: waiting.proposed_away_touchdowns,
+      homeCasualties: waiting.proposed_home_casualties,
+      awayCasualties: waiting.proposed_away_casualties,
     }, isAdmin, userId, client);
     await client.query(
       `UPDATE season_pairings SET result_status = 'confirmed', confirmed_at = now(), updated_at = now() WHERE id = $1`,

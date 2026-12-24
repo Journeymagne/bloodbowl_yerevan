@@ -18,6 +18,11 @@ import { errorPayload } from "../http/errors.mjs";
 import { currentUser } from "../auth/session.mjs";
 import { publicAdminUser, publicSavedTeam, publicSavedTeamSummary, publicUser } from "../api/serializers.mjs";
 import { rolledDice } from "../../src/domain/roster/dice.mjs";
+import { UUID_SOURCE } from "../api/team-access.mjs";
+
+// A UUID or no route: an id that is not one never reaches a query, where it would be a server error.
+const COACH = new RegExp(`^/api/players/(${UUID_SOURCE})$`, "i");
+const COACH_TEAM = new RegExp(`^/api/players/(${UUID_SOURCE})/teams/(${UUID_SOURCE})$`, "i");
 
 /** Answer, and say the request is handled — the chain stops at the first true. */
 function send(response, status, payload) {
@@ -53,7 +58,7 @@ export function publicTeamRoll(row) {
  * @returns {Promise<boolean>} true when this module answered the request
  */
 export async function handlePlayerRoutes(request, response, url) {
-  const publicTeamMatch = url.pathname.match(/^\/api\/players\/([0-9a-f-]+)\/teams\/([0-9a-f-]+)$/i);
+  const publicTeamMatch = url.pathname.match(COACH_TEAM);
   if (publicTeamMatch && request.method === "GET") {
     const user = await currentUser(request);
     if (!user) return sendError(response, 401, "NOT_AUTHORIZED");
@@ -77,7 +82,7 @@ export async function handlePlayerRoutes(request, response, url) {
     });
   }
 
-  const publicPlayerMatch = url.pathname.match(/^\/api\/players\/([0-9a-f-]+)$/i);
+  const publicPlayerMatch = url.pathname.match(COACH);
   if (publicPlayerMatch && request.method === "GET") {
     const user = await currentUser(request);
     if (!user) return sendError(response, 401, "NOT_AUTHORIZED");

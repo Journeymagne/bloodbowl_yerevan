@@ -23,7 +23,7 @@ import { errorPayload } from "../http/errors.mjs";
 import {
   currentUser,
   generateTemporaryPassword,
-  hashPassword,
+  hashPasswordQueued,
 } from "../auth/session.mjs";
 import { changesEnvProfile, isEnvAdmin } from "../auth/admin-account.mjs";
 import { readRegistrationOpen } from "../auth/registration.mjs";
@@ -40,10 +40,12 @@ import { handleAdminCoachRoutes, readCoach, readCoachList, userHasSeasonHistory 
 import { adminTeamMatches, handleAdminTeamWrites } from "./admin-team.mjs";
 import { teamHasLiveMatch } from "../season/live-match.mjs";
 import { refuseSiteRolls } from "../api/dice-rolls.mjs";
-import { COACH_TEAM_COLUMNS, coachTeam, hasSeasonHistory, hasFriendlyGames, readPublicTeam, userHasFriendlyGames } from "../api/team-queries.mjs";
+import {
+  COACH_TEAM_COLUMNS, coachTeam, hasCoachFunds, hasSeasonHistory, hasFriendlyGames, readPublicTeam, userHasFriendlyGames,
+} from "../api/team-queries.mjs";
 import { loadAwaitingGameRows } from "../season/store.mjs";
 import { UUID_SOURCE } from "../api/team-access.mjs";
-import { LOGIN_MAX_LENGTH, LOGIN_MIN_LENGTH, PASSWORD_MIN_LENGTH } from "../../src/domain/account.mjs";
+import { LOGIN_MAX_LENGTH, LOGIN_MIN_LENGTH, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "../../src/domain/account.mjs";
 
 // The ids these routes take are UUIDs, and nothing else matches: a path that is no UUID is no route (404)
 // rather than a `::uuid` the database refuses (a 500). Postgres reads a UUID in any case, so a self-check
@@ -125,6 +127,7 @@ async function handleAdminUserRoutes(request, response, url) {
     // «Save» sends the login it shows with the rights: one longer than the maximum, from before there was one, stays.
     if (login !== target.login && login.length > LOGIN_MAX_LENGTH) return sendError(response, 400, "LOGIN_TOO_LONG", { limit: LOGIN_MAX_LENGTH });
     if (password && password.length < PASSWORD_MIN_LENGTH) return sendError(response, 400, "PASSWORD_TOO_SHORT");
+    if (password.length > PASSWORD_MAX_LENGTH) return sendError(response, 400, "PASSWORD_TOO_LONG", { limit: PASSWORD_MAX_LENGTH });
     // The env file's administrator keeps the file's password: every start would write it back.
     if (password && isEnvAdmin(target)) return sendError(response, 409, "ADMIN_PASSWORD_FROM_ENV");
     // Nor does the login (the start finds the account by it; only its letter case is a user's to change), nor
@@ -140,7 +143,7 @@ async function handleAdminUserRoutes(request, response, url) {
 
     // A new password and the end of that user's sessions are one transaction: a login that is taken (409)
     // or a write that fails leaves the old password and every session as they were. Hashed before it opens.
-    const passwordHash = password ? hashPassword(password) : null;
+    const passwordHash = password ? await hashPasswordQueued(password) : null;
     const updated = await withTransaction(async (client) => {
       const { rows } = await client.query(
         `UPDATE users
@@ -187,7 +190,7 @@ async function handleAdminPasswordResetRoute(request, response, url) {
   if (isEnvAdmin(target)) return sendError(response, 409, "ADMIN_PASSWORD_FROM_ENV");
   if (target.id === user.id) return sendError(response, 409, "SELF_PASSWORD_RESET");
   const password = generateTemporaryPassword();
-  const passwordHash = hashPassword(password);
+  const passwordHash = await hashPasswordQueued(password);
   await withTransaction(async (client) => {
     const updated = await client.query("UPDATE users SET password_hash = $2, updated_at = now() WHERE id = $1 RETURNING id", [target.id, passwordHash]);
     if (!updated.rows[0]) throw httpError(404, "USER_NOT_FOUND"); // deleted since it was read
@@ -353,6 +356,7 @@ async function handleAdminTeamRoutes(request, response, url) {
       return sendError(response, 409, "TEAM_IN_SEASON_CANNOT_BE_DELETED");
     }
     if (await hasFriendlyGames(pool, adminTeamMatch[1])) return sendError(response, 409, "TEAM_IN_FRIENDLY_GAMES");
+    if (await hasCoachFunds(pool, adminTeamMatch[1])) return sendError(response, 409, "TEAM_HAS_COACH_FUNDS");
     const deleted = await pool.query(
       `DELETE FROM saved_teams WHERE id = $1 RETURNING id, user_id`,
       [adminTeamMatch[1]],

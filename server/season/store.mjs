@@ -12,6 +12,7 @@
  */
 import { pool } from "../db/pool.mjs";
 import { httpError } from "../http/responses.mjs";
+import { isUuid } from "../api/team-access.mjs";
 import {
   publicAdminSavedTeamSlim,
   publicGame,
@@ -282,6 +283,8 @@ async function loadAdminSeasonBlock() {
 }
 
 export async function commitSavedTeamToSeason(seasonId, savedTeamId, ownerId = "") {
+  // What is not an id names no team: said here, not by the database, which would call it a server error.
+  if (!isUuid(savedTeamId)) throw httpError(404, "SAVED_TEAM_NOT_FOUND");
   const params = ownerId ? [savedTeamId, ownerId] : [savedTeamId];
   const ownerSql = ownerId ? "AND user_id = $2" : "";
   const savedTeam = await pool.query(
