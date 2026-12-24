@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { LOGIN_MAX_LENGTH, TELEGRAM_MAX_LENGTH, registrationProblems } from "../src/domain/account.mjs";
+import { LOGIN_MAX_LENGTH, PASSWORD_MAX_LENGTH, TELEGRAM_MAX_LENGTH, registrationProblems } from "../src/domain/account.mjs";
 import { TEAM_NAME_MAX_LENGTH } from "../server/routes/teams.mjs";
 import { callApi, seedCoach, seedTeam, teamRow, withApiDatabase } from "./helpers/api-db.mjs";
 import { scratchSkip } from "./helpers/scratch-db.mjs";
@@ -13,6 +13,7 @@ const refusal = (answer) => [answer.status, answer.body?.error?.code, answer.bod
 const loginTooLong = [400, "LOGIN_TOO_LONG", { limit: 64 }];
 const contactTooLong = [400, "TELEGRAM_TOO_LONG", { limit: 100 }];
 const nameTooLong = [400, "TEAM_NAME_TOO_LONG", { limit: 100 }];
+const passwordTooLong = [400, "PASSWORD_TOO_LONG", { limit: 1024 }];
 const count = async (client, table) => (await client.query(`SELECT count(*)::int AS n FROM ${table}`)).rows[0].n;
 /** A team as a builder sends it, under `name`. */
 const build = (name, revision) => ({ name, baseTeamSlug: "teams/human", ...(revision === undefined ? {} : { revision }),
@@ -27,6 +28,33 @@ test("the registration form names a login that is too long, as the server will",
   assert.deepEqual(registrationProblems({ ...form, login: ` ${of(64)} ` }), {}, "64 characters between spaces is a login");
   assert.deepEqual(registrationProblems({ ...form, login: of(65) }), { login: "LOGIN_TOO_LONG" });
 });
+
+test("a password is at most 1024 characters, and the registration form names one that is longer, as the server will", () => {
+  assert.equal(PASSWORD_MAX_LENGTH, 1024);
+  const form = { login: "yury", telegram: "felstell" };
+  assert.deepEqual(registrationProblems({ ...form, password: of(1024), repeat: of(1024) }), {});
+  assert.deepEqual(registrationProblems({ ...form, password: of(1025), repeat: of(1025) }), { password: "PASSWORD_TOO_LONG" });
+});
+
+test("a password of 1024 characters is taken at registration, in the settings and from an administrator, and signs in; one of 1025 is taken by none", db, () => withApiDatabase(async ({ client }) => {
+  const boss = await seedCoach(client, "boss", { admin: true }), coach = await seedCoach(client, "lion");
+  // The longest a password travels: a character JSON spells in six bytes, 1024 times.
+  const longest = of(1024, "\u0001"), another = of(1024, "\u0002");
+  const signIn = (login, password) => callApi("POST", "/api/auth/login", { body: { login, password } });
+  const register = (password) => callApi("POST", "/api/auth/register", { body: { login: "newcomer", password, telegram: "@newcomer" } });
+  assert.deepEqual(refusal(await register(of(1025))), passwordTooLong);
+  assert.equal((await register(longest)).status, 201);
+  assert.equal((await signIn("newcomer", longest)).status, 200, "what registration took, a sign-in carries");
+  const change = (password) => callApi("PATCH", "/api/auth/profile", { token: coach.token, body: { password, currentPassword: coach.password } });
+  assert.deepEqual(refusal(await change(of(1025))), passwordTooLong);
+  assert.equal((await signIn(coach.login, coach.password)).status, 200, "a refusal changes nothing");
+  assert.equal((await change(longest)).status, 200);
+  assert.equal((await signIn(coach.login, longest)).status, 200, "and what the settings took");
+  const set = (password) => callApi("PATCH", `/api/admin/users/${coach.id}`, { token: boss.token, body: { password } });
+  assert.deepEqual(refusal(await set(of(1025))), passwordTooLong);
+  assert.equal((await set(another)).status, 200);
+  assert.equal((await signIn(coach.login, another)).status, 200, "and what an administrator set");
+}));
 
 test("a registration takes a login of 64 characters and a contact of 100, and neither a character longer", db, () => withApiDatabase(async ({ client }) => {
   const register = (body) => callApi("POST", "/api/auth/register", { body: { login: "newcomer", password: "long-enough", telegram: "@newcomer", ...body } });

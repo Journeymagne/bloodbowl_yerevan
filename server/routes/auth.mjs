@@ -16,7 +16,7 @@ import { checkAttempts, clearAttempts, guessKeys, recordAttempts, registrationKe
 import { clientAddress } from "../http/client-address.mjs";
 import { readRegistrationOpen } from "../auth/registration.mjs";
 import { normalizeLogin, publicUser } from "../api/serializers.mjs";
-import { LOGIN_MAX_LENGTH, LOGIN_MIN_LENGTH, PASSWORD_MIN_LENGTH, TELEGRAM_MAX_LENGTH } from "../../src/domain/account.mjs";
+import { LOGIN_MAX_LENGTH, LOGIN_MIN_LENGTH, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, TELEGRAM_MAX_LENGTH } from "../../src/domain/account.mjs";
 import { accountUser, handleAccountRoutes } from "./account.mjs";
 
 /**
@@ -98,6 +98,7 @@ async function signUp(request, response) {
   if (login.length < LOGIN_MIN_LENGTH) return sendError(response, 400, "LOGIN_TOO_SHORT");
   if (login.length > LOGIN_MAX_LENGTH) return sendError(response, 400, "LOGIN_TOO_LONG", { limit: LOGIN_MAX_LENGTH });
   if (password.length < PASSWORD_MIN_LENGTH) return sendError(response, 400, "PASSWORD_TOO_SHORT");
+  if (password.length > PASSWORD_MAX_LENGTH) return sendError(response, 400, "PASSWORD_TOO_LONG", { limit: PASSWORD_MAX_LENGTH });
   if (!telegram) return sendError(response, 400, "TELEGRAM_REQUIRED");
   if (telegram.length > TELEGRAM_MAX_LENGTH) return sendError(response, 400, "TELEGRAM_TOO_LONG", { limit: TELEGRAM_MAX_LENGTH });
 

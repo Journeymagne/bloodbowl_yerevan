@@ -18,7 +18,7 @@ import { bearerToken, currentUser, hashPasswordQueued, hashToken, verifyPassword
 import { pool } from "../db/pool.mjs";
 import { withTransaction } from "../db/transaction.mjs";
 import { httpError, readJson, sendJson } from "../http/responses.mjs";
-import { LOGIN_MAX_LENGTH, LOGIN_MIN_LENGTH, PASSWORD_MIN_LENGTH, TELEGRAM_MAX_LENGTH } from "../../src/domain/account.mjs";
+import { LOGIN_MAX_LENGTH, LOGIN_MIN_LENGTH, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, TELEGRAM_MAX_LENGTH } from "../../src/domain/account.mjs";
 
 /**
  * Whether `teamId` is one of `userId`'s own teams. A plain read, on purpose: it takes no lock on the
@@ -208,6 +208,8 @@ async function updateProfile(request, response) {
   if (!telegram) throw httpError(400, "TELEGRAM_REQUIRED");
   if (telegram !== user.telegram && telegram.length > TELEGRAM_MAX_LENGTH) throw httpError(400, "TELEGRAM_TOO_LONG", { limit: TELEGRAM_MAX_LENGTH });
   if (password && password.length < PASSWORD_MIN_LENGTH) throw httpError(400, "PASSWORD_TOO_SHORT");
+  // A password the settings took and a sign-in could not carry would lock its coach out.
+  if (password.length > PASSWORD_MAX_LENGTH) throw httpError(400, "PASSWORD_TOO_LONG", { limit: PASSWORD_MAX_LENGTH });
   if (password && isEnvAdmin(user)) throw httpError(409, "ADMIN_PASSWORD_FROM_ENV");
   if (changesEnvProfile(user, { login, telegram })) throw httpError(409, "ADMIN_PROFILE_FROM_ENV");
   if (password) await requireCurrentPassword(request, user, body.currentPassword);

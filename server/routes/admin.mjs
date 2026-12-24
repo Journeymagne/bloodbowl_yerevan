@@ -45,7 +45,7 @@ import {
 } from "../api/team-queries.mjs";
 import { loadAwaitingGameRows } from "../season/store.mjs";
 import { UUID_SOURCE } from "../api/team-access.mjs";
-import { LOGIN_MAX_LENGTH, LOGIN_MIN_LENGTH, PASSWORD_MIN_LENGTH } from "../../src/domain/account.mjs";
+import { LOGIN_MAX_LENGTH, LOGIN_MIN_LENGTH, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "../../src/domain/account.mjs";
 
 // The ids these routes take are UUIDs, and nothing else matches: a path that is no UUID is no route (404)
 // rather than a `::uuid` the database refuses (a 500). Postgres reads a UUID in any case, so a self-check
@@ -127,6 +127,7 @@ async function handleAdminUserRoutes(request, response, url) {
     // «Save» sends the login it shows with the rights: one longer than the maximum, from before there was one, stays.
     if (login !== target.login && login.length > LOGIN_MAX_LENGTH) return sendError(response, 400, "LOGIN_TOO_LONG", { limit: LOGIN_MAX_LENGTH });
     if (password && password.length < PASSWORD_MIN_LENGTH) return sendError(response, 400, "PASSWORD_TOO_SHORT");
+    if (password.length > PASSWORD_MAX_LENGTH) return sendError(response, 400, "PASSWORD_TOO_LONG", { limit: PASSWORD_MAX_LENGTH });
     // The env file's administrator keeps the file's password: every start would write it back.
     if (password && isEnvAdmin(target)) return sendError(response, 409, "ADMIN_PASSWORD_FROM_ENV");
     // Nor does the login (the start finds the account by it; only its letter case is a user's to change), nor

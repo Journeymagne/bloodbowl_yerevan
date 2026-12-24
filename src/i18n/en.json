@@ -637,6 +637,7 @@
   "error.NO_RESULT_AWAITING_CONFIRMATION": "There is no result awaiting confirmation.",
   "error.PAIRING_NOT_FOUND": "Pairing not found.",
   "error.MATCH_HISTORY_PROTECTED": "This match has recorded history. Its teams cannot be replaced or removed, and the match cannot be deleted.",
+  "error.PASSWORD_TOO_LONG": "Password must be at most {limit} characters.",
   "error.PASSWORD_TOO_SHORT": "Password must be at least 4 characters.",
   "error.PLAYER_NOT_FOUND": "Player not found.",
   "error.PROPOSER_CANNOT_CONFIRM": "You proposed this result; your opponent has to confirm it.",

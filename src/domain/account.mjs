@@ -17,6 +17,11 @@ export const LOGIN_MAX_LENGTH = 64;
 export const TELEGRAM_MAX_LENGTH = 100;
 /** A password is at least this many characters, as typed (the server does not trim it). */
 export const PASSWORD_MIN_LENGTH = 4;
+/**
+ * And at most this many, where one is set: longer than any passphrase, and short enough that a sign-in
+ * carries it whatever its characters are (the server reads a sign-in of a few kilobytes and no more).
+ */
+export const PASSWORD_MAX_LENGTH = 1024;
 /** From this length a password is shown as strong; below it, as short of the best. */
 export const STRONG_PASSWORD_LENGTH = 8;
 
@@ -74,7 +79,7 @@ export function passwordStrength(password) {
  *
  * @param {{login?: unknown, telegram?: unknown, password?: unknown, repeat?: unknown}} form as typed
  * @returns {{login?: "LOGIN_TOO_SHORT"|"LOGIN_TOO_LONG", telegram?: "TELEGRAM_REQUIRED"|"TELEGRAM_FORMAT",
- *   password?: "PASSWORD_TOO_SHORT", repeat?: "PASSWORDS_DIFFER"}}
+ *   password?: "PASSWORD_TOO_SHORT"|"PASSWORD_TOO_LONG", repeat?: "PASSWORDS_DIFFER"}}
  */
 export function registrationProblems({ login, telegram, password, repeat }) {
   const problems = {};
@@ -85,6 +90,7 @@ export function registrationProblems({ login, telegram, password, repeat }) {
   const contact = telegramProblem(telegram);
   if (contact) problems.telegram = contact;
   if (typed.length < PASSWORD_MIN_LENGTH) problems.password = "PASSWORD_TOO_SHORT";
+  else if (typed.length > PASSWORD_MAX_LENGTH) problems.password = "PASSWORD_TOO_LONG";
   if (again === "" || again !== typed) problems.repeat = "PASSWORDS_DIFFER";
   return problems;
 }
