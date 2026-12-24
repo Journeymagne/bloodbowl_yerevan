@@ -33,11 +33,15 @@ test("what the visitor writes into the header himself is not his address", db, (
   assert.equal((await signIn(coach.login, "guess-10", { address: PROXY, forwardedFor: `10.0.0.99, ${STRANGER}` })).status, 429);
 }));
 
-test("a header from an address that was not named is not read: those visitors are counted as one", db, () => withApiDatabase(async ({ client }) => {
+test("a header from an address that was not named is not read: those visitors are counted as one, and the log says of whom", db, (t) => withApiDatabase(async ({ client }) => {
+  const said = t.mock.method(console, "error", () => {});
   const coach = await seedCoach(client, "px-fox");
   const unnamed = (visitor) => ({ address: "192.0.2.1", forwardedFor: visitor });
   for (let n = 0; n < 10; n += 1) assert.equal((await signIn(coach.login, `guess-${n}`, unnamed(STRANGER))).status, 401);
   assert.equal((await signIn(coach.login, coach.password, unnamed(OWNER))).status, 429, "as it was before addresses were read");
+  const lines = said.mock.calls.map((call) => String(call.arguments[0])).filter((line) => line.includes("TRUSTED_PROXIES"));
+  assert.equal(lines.length, 1, "once, not on each of the eleven requests");
+  assert.match(lines[0], /\b192\.0\.2\.1\b/);
 }));
 
 test("a login that names nobody is counted the way an account is: the count does not say which it is", db, () => withApiDatabase(async () => {

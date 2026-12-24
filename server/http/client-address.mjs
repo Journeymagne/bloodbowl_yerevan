@@ -80,6 +80,24 @@ export function parseTrustedProxies(text, log = console.error) {
 
 const TRUSTED_PROXIES = parseTrustedProxies(process.env.TRUSTED_PROXIES);
 
+/**
+ * A log that says a line once, and no more than a few lines in all: for what is worth knowing and would
+ * otherwise be said on every request, however many addresses it could be said about.
+ *
+ * @param {(line: string) => void} [log] @param {number} [most] how many different lines are said
+ * @returns {(line: string) => void}
+ */
+export function sayingOnce(log = console.error, most = 3) {
+  const said = new Set();
+  return (line) => {
+    if (said.has(line) || said.size >= most) return;
+    said.add(line);
+    log(line);
+  };
+}
+
+const sayOnce = sayingOnce((line) => console.error(line));
+
 function trusts(list, address) {
   const family = FAMILY[net.isIP(address)];
   return Boolean(family) && list.check(address, family);
@@ -111,15 +129,25 @@ function forwardedVisitor(header, trusted) {
  * of, most likely), and a request with no connection to read. A rule that would punish every visitor behind
  * such an address for what one of them did asks about it first.
  *
+ * The second of those is told to the log, once for an address: if the deployment's proxy was left out of
+ * the setting, or the setting names another network, that line is where it shows, with the address to name.
+ *
  * @param {{headers?: object, socket?: {remoteAddress?: string}}} request
  * @param {net.BlockList} [trusted] the proxies whose header is read; `TRUSTED_PROXIES` unless a test says otherwise
+ * @param {(line: string) => void} [say] told of a header from an address that is not named
  * @returns {{address: string, shared: boolean}}
  */
-export function clientAddress(request, trusted = TRUSTED_PROXIES) {
+export function clientAddress(request, trusted = TRUSTED_PROXIES, say = sayOnce) {
   const peer = plainAddress(request?.socket?.remoteAddress);
   if (!peer) return { address: "unknown", shared: true };
   const header = request.headers?.["x-forwarded-for"];
-  if (!trusts(trusted, peer)) return { address: countedBy(peer), shared: header !== undefined };
+  if (!trusts(trusted, peer)) {
+    if (header !== undefined) {
+      say(`[config] a request from ${peer} came with X-Forwarded-For, and TRUSTED_PROXIES does not name that address, `
+        + "so everyone behind it is counted as one visitor. If it is this site's reverse proxy, name it there (DEPLOYMENT.md).");
+    }
+    return { address: countedBy(peer), shared: header !== undefined };
+  }
   const visitor = forwardedVisitor(header, trusted);
   return visitor ? { address: countedBy(visitor), shared: false } : { address: countedBy(peer), shared: true };
 }

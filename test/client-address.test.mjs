@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { clientAddress, parseTrustedProxies } from "../server/http/client-address.mjs";
+import { clientAddress, parseTrustedProxies, sayingOnce } from "../server/http/client-address.mjs";
 
 const request = (remoteAddress, forwarded) => ({
   headers: forwarded === undefined ? {} : { "x-forwarded-for": forwarded },
@@ -46,8 +46,26 @@ test("proxies in a row are stepped over, each only when it is named", () => {
 });
 
 test("a header from an address that was not named is not read", () => {
-  assert.deepEqual(clientAddress(request("203.0.113.7", "127.0.0.1"), docker), { address: "203.0.113.7", shared: true });
-  assert.deepEqual(clientAddress(request("10.0.0.5", "198.51.100.1"), parseTrustedProxies("", quiet)), { address: "10.0.0.5", shared: true });
+  assert.deepEqual(clientAddress(request("203.0.113.7", "127.0.0.1"), docker, quiet), { address: "203.0.113.7", shared: true });
+  assert.deepEqual(clientAddress(request("10.0.0.5", "198.51.100.1"), parseTrustedProxies("", quiet), quiet), { address: "10.0.0.5", shared: true });
+});
+
+test("and the log is told which address sent it, so that a proxy left out of the setting can be named", () => {
+  const lines = [], say = (line) => lines.push(line);
+  clientAddress(request("192.0.2.1", "203.0.113.7"), docker, say);
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /^\[config\] .*\b192\.0\.2\.1\b.*TRUSTED_PROXIES/);
+  assert.doesNotMatch(lines[0], /203\.0\.113\.7/, "what the header said is not repeated");
+  clientAddress(request("172.18.0.2", "203.0.113.7"), docker, say);
+  clientAddress(request("172.18.0.2"), docker, say);
+  clientAddress(request("192.0.2.1"), docker, say);
+  assert.equal(lines.length, 1, "a named proxy and a visitor who sent no header are nothing to tell of");
+});
+
+test("a line is said once, and no more than a few lines in all", () => {
+  const lines = [], say = sayingOnce((line) => lines.push(line), 2);
+  for (const line of ["a", "a", "b", "a", "c", "b"]) say(line);
+  assert.deepEqual(lines, ["a", "b"]);
 });
 
 test("a named proxy that says nothing usable stands for all its visitors", () => {
