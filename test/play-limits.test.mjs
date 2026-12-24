@@ -121,9 +121,9 @@ async function ask(handle, socket) {
   return answer;
 }
 
-test("a request whose connection is gone by the time its room would be opened opens none", async () => {
+test("a request with no address to be counted by opens no room", async () => {
   const handle = createRoomHandler({ roomsPerAddress: 2 });
-  // A connection that was closed has no address left to read.
+  // A connection that closed before anything had read where it came from has no address left to read.
   for (let n = 0; n < 120; n += 1) assert.equal((await ask(handle, {})).status, 400, `request ${n + 1}`);
   const made = await ask(handle, { remoteAddress: "198.51.100.77" });
   assert.equal(made.status, 201, "none of them left a room standing: the server, which holds a hundred, is not full");
