@@ -176,6 +176,7 @@ visitor, name Caddy's network in `/etc/bloodbowl-league/.env` and restart:
 docker network inspect paint-day-tracker-prod_default --format '{{json .IPAM.Config}}'
 # put the Subnet into /etc/bloodbowl-league/.env, e.g.
 #   TRUSTED_PROXIES=172.18.0.0/16
+before=$(wc -l < ~/.pm2/logs/bloodbowl-league-error.log)   # for the check below
 pm2 restart bloodbowl-league
 ```
 
@@ -192,19 +193,29 @@ the practical choice when the container's address changes with a restart, and
 then every container of that network is taken at its word. An entry that
 names every address there is (`0.0.0.0/0`, `::/0`) is refused.
 
-To check it, read the start of the log after the restart:
+To check it, read what the server wrote after the restart. pm2 keeps two logs
+for the app, neither with times: the output log, where the `[startup]` lines
+are, and the error log, where every `[config]` line is. `pm2 logs` prints the
+two one after the other, so a `[config]` line it shows may be left from an
+earlier start. Hence `before` above: how long the error log was before this
+one. In the same shell:
 
 ```bash
-pm2 logs bloodbowl-league --lines 40 --nostream
+pm2 logs bloodbowl-league --out --lines 20 --nostream
+# sign in on the site once, then read what this start added to the error log:
+tail -n +"$((before + 1))" ~/.pm2/logs/bloodbowl-league-error.log
 ```
+
+(`pm2 describe bloodbowl-league` names the two files if they are kept
+elsewhere.)
 
 The newest `[startup]` block has a line `X-Forwarded-For is read from the
 proxies TRUSTED_PROXIES names: …` with the entries as the server understood
 them (or `TRUSTED_PROXIES names no proxy …` when the variable did not reach
 it). An entry that is not an address or a subnet is named in a `[config]`
-line above it and left out. Then sign in on the site once and look again. No
-new `[config]` line after that `[startup]` block means visitors are told
-apart. Two lines can appear there, once each for an address:
+line among those `tail` prints, and left out. No `[config]` line there about
+a request means visitors are told apart. Two can appear, once each for an
+address:
 
 - `a request from … came with X-Forwarded-For, and TRUSTED_PROXIES does not
   name that address`: the address in it is Caddy's and the list does not cover
@@ -214,7 +225,9 @@ apart. Two lines can appear there, once each for an address:
   from the network's gateway. Docker does this for connections it forwards
   itself instead of routing them, IPv6 ones to a network without IPv6 among
   them. Those visitors cannot be told apart and are counted together, as
-  everyone was before; the others are unaffected.
+  everyone was before. The others are counted each on their own; the
+  ceilings that hold for everyone together (below, and the number of `/play`
+  rooms the server keeps) are filled by both.
 
 Without the variable the server behaves as it did before it existed. With it,
 two ceilings for all visitors together stay: ten times the per-visitor limit,
