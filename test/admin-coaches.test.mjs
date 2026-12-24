@@ -21,7 +21,7 @@ const { rememberSessionToken } = await import("../src/core/api-client.mjs");
 const { releaseCurrentScreen } = await import("../src/core/screen-lifecycle.mjs");
 const { state } = await import("../src/core/state.mjs");
 const { view } = await import("../src/core/view.mjs");
-const { t } = await import("../src/core/i18n.mjs");
+const { initLocale, t } = await import("../src/core/i18n.mjs");
 const { formatDay } = await import("../src/core/format.mjs");
 const { adminRequest } = await import("../src/data/admin.mjs");
 
@@ -782,4 +782,167 @@ test("every key in both dictionaries", () => {
   assert.deepEqual([ru["administration.round.waiting"], ru["administration.inDraft"]], ["Тур {round} · ждут подтверждения: {count}", "{date} · в наборе"]);
   assert.equal(ru["administration.createdNoPassword"], "Тренер в лиге, но пароль не дошёл: сбросьте его на странице тренера");
   assert.equal(ru["administration.coachNew.title"], "Тренер с командой");
+});
+
+// ---------------------------------------------------------------------------
+// The switch of registration (server/auth/registration.mjs)
+// ---------------------------------------------------------------------------
+
+const registration = () => view.querySelector('[role="switch"][data-toggle-key="registration"]');
+const switchSays = () => [words(registration().querySelector(".g-toggle__label")), words(registration().querySelector(".g-toggle__caption")), registration().getAttribute("aria-checked")];
+const switchAlert = () => words(view.querySelector(".g-coaches__signup [role=\"alert\"]"));
+const OPEN = ["New coach registration", "Open: anyone can create an account on the sign-in page.", "true"];
+const CLOSED = ["New coach registration", "Closed: you add new coaches yourself with «+ Coach with a team».", "false"];
+const patches = () => api.calls.filter(({ key }) => key === "PATCH /api/admin/registration").map(({ body }) => body);
+const parts = () => view.querySelector(".g-coaches").childNodes.filter((node) => node.nodeType === 1).map((node) => node.getAttribute("class").split(" ")[0]);
+
+/** «Coaches» of an admin whose list says where the switch stands. */
+async function visitSwitch(open, { phone = false } = {}) {
+  const screen = width(phone);
+  signIn();
+  api.reply("GET /api/admin/users", 200, { users: USERS, registrationOpen: open });
+  await renderAdminCoaches();
+  await settle();
+  return screen;
+}
+
+test("the switch of registration stands where the server says: under the tools on a desk, under «+ Coach with a team» on a phone, and not at all when the server does not say", async () => {
+  await visitSwitch(true);
+  assert.deepEqual(switchSays(), OPEN);
+  assert.deepEqual(parts(), ["g-coaches__tools", "g-coaches__signup", "g-coaches__list"]);
+  assert.ok(!view.querySelector(".g-coaches__signup [role=\"alert\"] .g-callout"), "nothing to say until a press is refused");
+  await visitSwitch(false);
+  assert.deepEqual(switchSays(), CLOSED);
+  await visitSwitch(false, { phone: true });
+  assert.deepEqual(switchSays(), CLOSED);
+  assert.deepEqual(parts(), ["g-coaches__round", "g-search", "g-coaches__list", "g-coaches__add", "g-coaches__signup"]);
+
+  await visit();
+  assert.ok(!registration(), "a list without the word draws no switch: a guess would show a closed door as open");
+  assert.deepEqual(coachesModel({ users: USERS, registrationOpen: false }).registration, { open: false, alert: "" });
+  assert.deepEqual(coachesModel({ users: USERS, registrationOpen: true, registrationAlert: "Why not" }).registration, { open: true, alert: "Why not" });
+  assert.deepEqual([coachesModel({ users: USERS }).registration, coachesModel({ users: USERS, registrationOpen: "yes" }).registration], [null, null]);
+
+  initLocale("ru");
+  try {
+    await visitSwitch(false);
+    assert.deepEqual(switchSays(), ["Регистрация новых тренеров", "Закрыта: новых тренеров добавляете вы кнопкой «+ Тренер с командой».", "false"]);
+    await visitSwitch(true);
+    assert.equal(switchSays()[1], "Открыта: любой может создать аккаунт на странице входа.");
+  } finally {
+    initLocale("en");
+  }
+});
+
+test("a press moves the switch at once and sends it once; the switch then says what the server answered", async () => {
+  await visitSwitch(true);
+  api.reply("PATCH /api/admin/registration", 200, { open: false });
+  const gate = api.hold("PATCH /api/admin/registration");
+  registration().focus();
+  click(registration());
+  assert.deepEqual(switchSays(), CLOSED, "at once, before the answer");
+  gate.release();
+  await settle();
+  assert.deepEqual(switchSays(), CLOSED);
+  assert.deepEqual(patches(), [{ open: false }]);
+  assert.equal(switchAlert(), "");
+  assert.ok(document.activeElement === registration(), "the focus stays on the switch");
+  assert.deepEqual(adminCalls(), ["GET /api/admin/users", "PATCH /api/admin/registration"], "the coaches are not read again for it");
+
+  api.reply("PATCH /api/admin/registration", 200, { open: true });
+  click(registration());
+  await settle();
+  assert.deepEqual([switchSays(), patches()], [OPEN, [{ open: false }, { open: true }]]);
+  // The search patches the list alone: the switch is where it was.
+  type("#admin-coach-search", "orc");
+  assert.deepEqual(switchSays(), OPEN);
+  api.assertAnswered();
+});
+
+test("a press the server refuses puts the switch back and says why", async () => {
+  await visitSwitch(true);
+  api.reply("PATCH /api/admin/registration", 403, { error: { code: "ADMIN_REQUIRED", params: {}, message: "x" } });
+  click(registration());
+  await settle();
+  assert.deepEqual(switchSays(), OPEN, "back where the server has it");
+  assert.equal(switchAlert(), "Admin access required.");
+  assert.deepEqual(patches(), [{ open: false }]);
+  // The next press that goes through takes the words away.
+  api.reply("PATCH /api/admin/registration", 200, { open: false });
+  click(registration());
+  await settle();
+  assert.deepEqual([switchSays(), switchAlert()], [CLOSED, ""]);
+});
+
+test("a press whose answer is lost reads the coaches again and shows the switch as the server holds it", async () => {
+  await visitSwitch(true);
+  api.fail("PATCH /api/admin/registration");
+  api.reply("GET /api/admin/users", 200, { users: USERS, registrationOpen: false });
+  click(registration());
+  await settle();
+  assert.deepEqual(switchSays(), CLOSED, "it was written: the list read again says so");
+  assert.equal(switchAlert(), t("administration.mayHaveWritten"));
+  assert.deepEqual(adminCalls(), ["GET /api/admin/users", "PATCH /api/admin/registration", "GET /api/admin/users"]);
+  assert.deepEqual(patches(), [{ open: false }], "and it is not sent again");
+
+  // Not written, and a list that cannot be read: the switch goes back to where it stood.
+  await visitSwitch(true);
+  api.fail("PATCH /api/admin/registration");
+  api.fail("GET /api/admin/users");
+  click(registration());
+  await settle();
+  assert.deepEqual(switchSays(), OPEN);
+  assert.equal(view.querySelectorAll(".g-coaches__row").length, 3, "the coaches read before stay on the page");
+});
+
+test("a press while another write of the administration is on its way sends nothing, leaves the switch and says why", async () => {
+  await visitSwitch(true);
+  api.reply("DELETE /api/admin/teams/t1", 200, { ok: true });
+  const gate = api.hold("DELETE /api/admin/teams/t1");
+  const other = adminRequest("/api/admin/teams/t1", { method: "DELETE" });
+  try {
+    click(registration());
+    await settle();
+    assert.deepEqual([switchSays(), switchAlert(), patches()], [OPEN, t("administration.writing"), []]);
+  } finally {
+    gate.release();
+    await other;
+  }
+  // Two presses of the switch itself: the second waits for the first, and the first's answer stands.
+  api.reply("PATCH /api/admin/registration", 200, { open: false });
+  const first = api.hold("PATCH /api/admin/registration");
+  click(registration());
+  click(registration());
+  await settle();
+  assert.deepEqual([switchSays(), patches()], [CLOSED, [{ open: false }]], "the second press sent nothing and moved nothing");
+  first.release();
+  await settle();
+  assert.deepEqual([switchSays(), switchAlert()], [CLOSED, ""], "the first's answer takes the words away");
+});
+
+test("an answer that lands after the screen was left draws nothing", async () => {
+  await visitSwitch(true);
+  api.reply("PATCH /api/admin/registration", 200, { open: false });
+  const gate = api.hold("PATCH /api/admin/registration");
+  click(registration());
+  releaseCurrentScreen();
+  view.innerHTML = "";
+  gate.release();
+  await settle();
+  assert.ok(!view.querySelector(".g-coaches"));
+});
+
+test("the switch is styled, a thumb's target, readable, and its names are in both dictionaries", async () => {
+  for (const phone of [true, false]) {
+    await visitSwitch(true, { phone });
+    api.reply("PATCH /api/admin/registration", 403, { error: { code: "ADMIN_REQUIRED", params: {}, message: "x" } });
+    click(registration());
+    await settle();
+    assertCspSafe(view);
+    assertStyled(view, CSS, ADMIN_CSS, "page-head.css", "segmented-control.css", "search-field.css", "button.css", "status-chip.css", "coach-letter.css", "toggle.css", "callout.css");
+  }
+  const px = (value) => Number(String(value).replace("px", ""));
+  assert.ok(px(valuesOf(CSS, ".g-coaches__signup .g-toggle", "min-height")[0]) >= 44);
+  assertReadable(CSS, ".g-coaches__signup .g-toggle__caption", "color", ["--surface"], 4.5);
+  assertDictionaryCovers("src/screens/admin/coaches.mjs");
 });

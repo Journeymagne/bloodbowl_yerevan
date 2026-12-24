@@ -65,6 +65,28 @@
 .g-coaches__add { display: flex; }
 .g-coaches .g-btn--block { width: 100%; }
 
+/*
+ * The switch of registration on its card: a row of 56, its name 15px and what the state means under it. The card's
+ * own padding is the row's, and the place for a refusal takes no room while it is empty.
+ */
+.g-coaches__signup { gap: var(--space-12); }
+.g-coaches__signup .g-toggle {
+  min-height: 56px;
+  padding: 0;
+  border-bottom: 0;
+}
+.g-coaches__signup .g-toggle__label {
+  font-size: 15px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.g-coaches__signup .g-toggle__caption {
+  color: var(--muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.g-coaches__signupalert:empty { margin-top: calc(-1 * var(--space-12)); }
+
 /* The list the search patches: a desk's card, a phone's rows. */
 .g-coaches__list {
   display: flex;

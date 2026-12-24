@@ -295,6 +295,11 @@ test("the reads: the coaches, a coach, the scores awaiting; a refusal in its wor
   signIn();
   api.reply("GET /api/admin/users", 200, { users: [ADMIN, ORC_BOSS] });
   assert.deepEqual(await readAdminUsers(), { users: [ADMIN, ORC_BOSS] });
+  // With the coaches, where the switch of registration stands — when the server says it, and as a boolean.
+  api.reply("GET /api/admin/users", 200, { users: [ADMIN], registrationOpen: false });
+  assert.deepEqual(await readAdminUsers(), { users: [ADMIN], registrationOpen: false });
+  api.reply("GET /api/admin/users", 200, { users: [ADMIN], registrationOpen: "false" });
+  assert.deepEqual(await readAdminUsers(), { users: [ADMIN] }, "a word that is no boolean is no word");
   api.reply("GET /api/admin/users/u%202", 200, { user: ORC_BOSS, teams: [{ id: "t1" }] });
   assert.deepEqual(await readAdminUser("u 2"), { user: ORC_BOSS, teams: [{ id: "t1" }] });
   api.reply("GET /api/admin/users/u2", 200, { user: ORC_BOSS });

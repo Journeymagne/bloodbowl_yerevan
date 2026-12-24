@@ -126,13 +126,16 @@ export function seasonWrite(path, { method = "POST", body } = {}) {
 }
 
 /**
- * The league's coaches (`GET /api/admin/users`), each with the count of the teams and the latest change to one.
- * @returns {Promise<{users: object[]}|{error: string, code: string}>}
+ * The league's coaches (`GET /api/admin/users`), each with the count of the teams and the latest change to one, and
+ * with them whether newcomers may still register themselves (`registrationOpen`) — when the server says so, as true
+ * or false: without that word there is none here, and «Coaches» draws no switch for it.
+ * @returns {Promise<{users: object[], registrationOpen?: boolean}|{error: string, code: string}>}
  */
 export async function readAdminUsers() {
   const { answer, refusal, code } = await read("/api/admin/users");
   if (refusal !== undefined) return { error: refusal, code };
-  return Array.isArray(answer?.users) ? { users: answer.users } : empty();
+  if (!Array.isArray(answer?.users)) return empty();
+  return typeof answer.registrationOpen === "boolean" ? { users: answer.users, registrationOpen: answer.registrationOpen } : { users: answer.users };
 }
 
 /**

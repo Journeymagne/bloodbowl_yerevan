@@ -5,26 +5,80 @@ on:
   push:
     branches: [main]
 
+# The job's token reads the repository and nothing more: the deploy itself goes over SSH.
+permissions:
+  contents: read
+
 jobs:
+  # The checks a pull request gets (test.yml), on the commit that was pushed. A commit that
+  # fails them is not deployed: the script below brings main only while main is that commit.
+  test:
+    uses: ./.github/workflows/test.yml
+
   deploy:
+    needs: test
+    # Only main is deployed. Started by hand from another branch, the workflow runs the
+    # checks above and stops there.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    # The server's address and key are for this environment to hold, and its rules (which
+    # branches may deploy, who approves) are set in the repository's settings: DEPLOYMENT.md,
+    # "GitHub secrets".
+    environment: production
+    # One deploy at a time. A second one waits for the first, so two never rewrite the
+    # checkout and rebuild `dist/` together. GitHub keeps one run waiting: a newer one
+    # takes its place.
+    concurrency:
+      group: deploy
+      cancel-in-progress: false
     steps:
       - name: Deploy to server
-        uses: appleboy/ssh-action@v1
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
+        env:
+          TESTED: ${{ github.sha }}
         with:
           host: ${{ secrets.SERVER_HOST }}
           username: root
           key: ${{ secrets.SSH_PRIVATE_KEY }}
+          envs: TESTED
           script: |
             set -e
             cd /opt/bloodbowl-league
             git fetch origin main
-            # Where to go back to if the new code does not answer. Read before
-            # the reset, because after it there is nothing left pointing here.
+            # Only the commit this run tested is deployed. If main has moved on
+            # since, the push that moved it has a run of its own, which tests
+            # that commit and brings it; this one has nothing left to do.
+            if [ -z "$TESTED" ]; then
+              echo "the job did not say which commit it tested; nothing is deployed"
+              exit 1
+            fi
+            if [ "$(git rev-parse origin/main)" != "$TESTED" ]; then
+              echo "main is at $(git rev-parse origin/main), not at the ${TESTED} this run tested; leaving the deploy to that commit's own run"
+              exit 0
+            fi
+            # Where to go back to if the new code does not build, migrate or
+            # answer. Read before the reset, because after it there is nothing
+            # left pointing here.
             PREVIOUS=$(git rev-parse HEAD)
+
+            # The previous code back on disk, installed and built as it was. pm2
+            # runs what it started with until it is restarted: what is on disk is
+            # what a later restart would start, and `dist/` is what the site is
+            # serving meanwhile.
+            restore() {
+              git reset --hard "$PREVIOUS"
+              npm install
+              npm run build
+            }
+
             git reset --hard origin/main
-            npm install
-            npm run build
+            # An install or a build that stops half-way leaves `node_modules`
+            # and `dist/` as nobody meant them, under a server that is running.
+            if ! npm install || ! npm run build; then
+              echo "install or build failed; restoring the code to ${PREVIOUS}"
+              restore
+              exit 1
+            fi
             # Schema first: the server refuses to start against a database that
             # is behind the code, rather than running half-working. When
             # something is outstanding, deploy:migrate takes a labelled dump
@@ -34,9 +88,7 @@ jobs:
             # the old schema.
             if ! npm run deploy:migrate; then
               echo "schema step failed; restoring the code to ${PREVIOUS}"
-              git reset --hard "$PREVIOUS"
-              npm install
-              npm run build
+              restore
               exit 1
             fi
             pm2 restart bloodbowl-league
@@ -61,9 +113,7 @@ jobs:
               # older code runs against the newer schema; a migration that
               # actually breaks the old code has to be undone by hand, and the
               # log line above says which commit to undo it back to.
-              git reset --hard "$PREVIOUS"
-              npm install
-              npm run build
+              restore
               pm2 restart bloodbowl-league
               sleep 5
               curl -fsS --max-time 5 "http://127.0.0.1:${PORT}/api/health" > /dev/null \

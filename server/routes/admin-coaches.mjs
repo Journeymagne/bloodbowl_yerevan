@@ -17,6 +17,7 @@ import { httpError, readJson, sendJson } from "../http/responses.mjs";
 import { errorPayload } from "../http/errors.mjs";
 import { currentUser, generateTemporaryPassword, hashPassword } from "../auth/session.mjs";
 import { isEnvAdmin } from "../auth/admin-account.mjs";
+import { writeRegistrationOpen } from "../auth/registration.mjs";
 import { normalizeLogin, publicAdminUser, publicSavedTeamSummary, serializeRosterForStorage } from "../api/serializers.mjs";
 import { SAVED_TEAM_COLUMNS, readPublicTeam } from "../api/team-queries.mjs";
 import { normalizeDraft, teamBySlug } from "../domain/roster.mjs";
@@ -24,7 +25,8 @@ import { ensureActiveSeason } from "../season/store.mjs";
 import { newBuild } from "../../src/domain/roster/build.mjs";
 import { rosterForStorage } from "../../src/domain/roster/schema.mjs";
 import { startingBudget } from "../../src/domain/league-rules.mjs";
-import { LOGIN_MIN_LENGTH } from "../../src/domain/account.mjs";
+import { LOGIN_MAX_LENGTH, LOGIN_MIN_LENGTH, TELEGRAM_MAX_LENGTH } from "../../src/domain/account.mjs";
+import { refuseLongTeamName } from "./teams.mjs";
 
 /** Answer, and say the request is handled — the chain stops at the first true. */
 function send(response, status, payload) {
@@ -177,7 +179,8 @@ export async function userHasSeasonHistory(client, userId) {
 
 /**
  * What `POST /api/admin/coaches` was sent, trimmed, and refused before anything is read or written: a
- * short login, no Telegram, no team name, a race the league does not have.
+ * login too short or too long, no Telegram or one too long, no team name or one too long, a race the league
+ * does not have.
  *
  * @returns {{login: string, telegram: string, teamName: string, race: object, enter: boolean}}
  */
@@ -186,8 +189,11 @@ function readCoachBody(body) {
   const telegram = String(body.telegram ?? "").trim();
   const teamName = String(body.teamName ?? "").trim();
   if (login.length < LOGIN_MIN_LENGTH) throw httpError(400, "LOGIN_TOO_SHORT");
+  if (login.length > LOGIN_MAX_LENGTH) throw httpError(400, "LOGIN_TOO_LONG", { limit: LOGIN_MAX_LENGTH });
   if (!telegram) throw httpError(400, "TELEGRAM_REQUIRED");
+  if (telegram.length > TELEGRAM_MAX_LENGTH) throw httpError(400, "TELEGRAM_TOO_LONG", { limit: TELEGRAM_MAX_LENGTH });
   if (!teamName) throw httpError(400, "TEAM_NAME_REQUIRED");
+  refuseLongTeamName(teamName);
   const race = typeof body.baseTeamSlug === "string" ? teamBySlug(body.baseTeamSlug.trim()) : null;
   if (!race) throw httpError(400, "FIELD_INVALID", { field: "baseTeamSlug" });
   return { login, telegram, teamName, race, enter: body.enter === true };
@@ -224,6 +230,22 @@ async function createCoach(client, { login, telegram, teamName, race, passwordHa
 }
 
 /**
+ * `PATCH /api/admin/registration {open}` → 200 `{open}`: an administrator opens or closes registration
+ * (server/auth/registration.mjs). `open` is true or false and nothing else (400 FIELD_INVALID): a switch
+ * moved by `"false"`, which is truthy, would open what the administrator meant to close.
+ *
+ * @returns {Promise<boolean>} true: the request is answered
+ */
+async function moveRegistrationSwitch(request, response) {
+  const user = await currentUser(request);
+  if (!user) return sendError(response, 401, "NOT_AUTHORIZED");
+  if (!user.is_admin) return sendError(response, 403, "ADMIN_REQUIRED");
+  const { open } = await readJson(request);
+  if (typeof open !== "boolean") return sendError(response, 400, "FIELD_INVALID", { field: "open" });
+  return send(response, 200, { open: await writeRegistrationOpen(pool, open) });
+}
+
+/**
  * `POST /api/admin/coaches {login, telegram, teamName, baseTeamSlug, enter}` → 201 `{user, team, password,
  * entryId}`. The fields are refused first; a login somebody holds is refused before the season is looked up
  * (and the transaction refuses it again, for one taken meanwhile). The season is the running one, read — or
@@ -234,6 +256,7 @@ async function createCoach(client, { login, telegram, teamName, race, passwordHa
  * @returns {Promise<boolean>} true when this module answered the request
  */
 export async function handleAdminCoachRoutes(request, response, url) {
+  if (url.pathname === "/api/admin/registration" && request.method === "PATCH") return moveRegistrationSwitch(request, response);
   if (url.pathname !== "/api/admin/coaches" || request.method !== "POST") return false;
   const user = await currentUser(request);
   if (!user) return sendError(response, 401, "NOT_AUTHORIZED");

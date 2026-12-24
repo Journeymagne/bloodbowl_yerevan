@@ -8,6 +8,7 @@
  */
 import { isDeepStrictEqual } from "node:util";
 import { pool } from "../db/pool.mjs";
+import { positiveIntegerFromEnv } from "../config/env-number.mjs";
 import { validAdminEdit } from "../../src/domain/roster/admin-edit.mjs";
 import { withTransaction } from "../db/transaction.mjs";
 import { claimBye, PENDING_FINALS_BYES } from "../finals/bye.mjs";
@@ -27,6 +28,24 @@ import { writeMatchEvents } from "../season/match-events-store.mjs";
 import { refuseWhilePlaying } from "../season/live-match.mjs";
 import { sppEdits } from "../../src/domain/post-match/events.mjs";
 import { handleTeamResourceRoutes } from "./team-resources.mjs";
+
+/** A team's name is at most this many characters, after trimming. */
+export const TEAM_NAME_MAX_LENGTH = 100;
+
+/**
+ * Refuses a name longer than a team may be given. For a name that is new — a team being made, a rename:
+ * `readTeamBody` does not ask, because every save of a roster sends the name again, and a team named
+ * before there was a maximum must still be saved under the name it has (`writeSavedTeam`).
+ *
+ * @param {string} name trimmed
+ * @throws 400 TEAM_NAME_TOO_LONG
+ */
+export function refuseLongTeamName(name) {
+  if (name.length > TEAM_NAME_MAX_LENGTH) throw httpError(400, "TEAM_NAME_TOO_LONG", { limit: TEAM_NAME_MAX_LENGTH });
+}
+
+/** How many teams a coach may have in the build (`draft`) at a time. */
+const DRAFT_TEAMS_LIMIT = positiveIntegerFromEnv("DRAFT_TEAMS_PER_COACH_LIMIT", 12);
 
 const TEAM = new RegExp(`^/api/teams/(${UUID_SOURCE})$`, "i");
 const FINALS_BYE = new RegExp(`^/api/teams/(${UUID_SOURCE})/finals-bye/(${UUID_SOURCE})$`, "i");
@@ -72,6 +91,43 @@ async function getTeam(request, response, id) {
 }
 
 /**
+ * A coach's new team, born in `draft` (stage 12, decision 26): the build goes on on the team's pages, Start
+ * Re-rolls included, and an admin moves it to `active`. The create is not held to the stage — what the build
+ * bought is the draft's to keep.
+ *
+ * A coach has at most DRAFT_TEAMS_LIMIT teams in the build: a team is what an account makes with nobody's
+ * leave, each as large as a roster and a logo may be. Only the drafts are counted. A team that plays was
+ * moved there by an administrator, and one with a history cannot be deleted: a count of every team would
+ * in time refuse a coach who can do nothing about it. An administrator is not held to the limit.
+ *
+ * The count and the INSERT are one transaction that holds the coach's row first, so two creates at once are
+ * counted one after the other. `FOR NO KEY UPDATE`, as a settings save takes it (account.mjs): the writes
+ * that only name the user do not wait on it, and nothing is locked after it.
+ *
+ * @param {{id: string}} user who is asking, as `currentUser` returns it
+ * @param {{name: string, baseTeamSlug: string, logoData: string|null, roster: object}} team what `readTeamBody` accepted
+ * @returns {Promise<object>} the team in GET's shape, `inActiveSeason` included, which the row of an INSERT cannot say
+ * @throws 409 TOO_MANY_DRAFT_TEAMS; 401 NOT_AUTHORIZED when the coach was deleted while this waited its turn
+ */
+async function createTeam(user, { name, baseTeamSlug, logoData, roster }) {
+  return withTransaction(async (client) => {
+    const { rows: [owner] } = await client.query("SELECT is_admin FROM users WHERE id = $1 FOR NO KEY UPDATE", [user.id]);
+    if (!owner) throw httpError(401, "NOT_AUTHORIZED");
+    if (!owner.is_admin) {
+      const counted = await client.query("SELECT count(*)::int AS drafts FROM saved_teams WHERE user_id = $1 AND stage = 'draft'", [user.id]);
+      if (counted.rows[0].drafts >= DRAFT_TEAMS_LIMIT) throw httpError(409, "TOO_MANY_DRAFT_TEAMS", { limit: DRAFT_TEAMS_LIMIT });
+    }
+    const { rows: [made] } = await client.query(
+      `INSERT INTO saved_teams (user_id, name, base_team_slug, logo_data, roster, stage)
+       VALUES ($1, $2, $3, $4, $5, 'draft')
+       RETURNING id`,
+      [user.id, name, baseTeamSlug, logoData, serializeRosterForStorage(roster)],
+    );
+    return readPublicTeam(client, made.id);
+  });
+}
+
+/**
  * @returns {Promise<boolean>} true when this module answered the request
  */
 export async function handleTeamRoutes(request, response, url) {
@@ -89,19 +145,11 @@ export async function handleTeamRoutes(request, response, url) {
   if (url.pathname === "/api/teams" && request.method === "POST") {
     const user = await currentUser(request);
     if (!user) return sendError(response, 401, "NOT_AUTHORIZED");
-    const { name, baseTeamSlug, logoData, roster } = await readTeamBody(request);
-    protectAdminEdits({}, roster);
-    refuseSiteRolls(roster);
-    // Born in `draft` (stage 12, decision 26): the build goes on on the team's pages, Start Re-rolls included, and an
-    // admin moves it to `active`. The create is not held to the stage — what the build bought is the draft's to keep.
-    const result = await pool.query(
-      `INSERT INTO saved_teams (user_id, name, base_team_slug, logo_data, roster, stage)
-       VALUES ($1, $2, $3, $4, $5, 'draft')
-       RETURNING id`,
-      [user.id, name, baseTeamSlug, logoData, serializeRosterForStorage(roster)],
-    );
-    // GET's shape, `inActiveSeason` included, which the row of an INSERT cannot say.
-    return send(response, 201, { team: await readPublicTeam(pool, result.rows[0].id) });
+    const team = await readTeamBody(request);
+    refuseLongTeamName(team.name);
+    protectAdminEdits({}, team.roster);
+    refuseSiteRolls(team.roster);
+    return send(response, 201, { team: await createTeam(user, team) });
   }
 
   // A UUID or no route: anything else would reach `::uuid` and come back as a 500 (22P02).
@@ -181,11 +229,14 @@ export async function handleTeamRoutes(request, response, url) {
  * read in the transaction (`readPublicTeam`), after the writes: GET's shape,
  * `inActiveSeason` included. While the team plays a match, a coach's write is refused (TEAM_IN_MATCH, stage 09a)
  * — after the revision, so a stale tab still hears it was saved elsewhere; the admin's is not (the repair path).
+ * A rename to a name over the maximum is refused for both (`refuseLongTeamName`), after the revision too; a
+ * save that keeps the name the team has is not asked how long it is.
  *
  * @param {string|null} ownerId restricts the write to one owner; null for admin
  * @param {{id?: string, admin?: boolean}} [actor] who is writing
  * @returns {Promise<{team: object}|{conflict: object}|null>} null when no such team
- * @throws {Error} a 422 STAGE_PURCHASE_LOCKED when a coach buys what the stage forbids;
+ * @throws {Error} a 400 TEAM_NAME_TOO_LONG for a rename over the maximum;
+ *   a 422 STAGE_PURCHASE_LOCKED when a coach buys what the stage forbids;
  *   a 422 ROSTER_BREAKS_THE_RULES (SPP_EDIT_TOO_LARGE) for an SPP change too large for one save;
  *   a 422 DICE_ROLL_MISMATCH or 409 DICE_ROLL_USED for a site roll the save cannot take;
  *   a 422 TEAM_IN_MATCH for a coach's save while the team plays a match
@@ -197,7 +248,7 @@ export async function writeSavedTeam({ teamId, ownerId, name, baseTeamSlug, logo
   try {
     await client.query("BEGIN");
     const locked = (await client.query(
-      `SELECT roster, stage, revision, base_team_slug FROM saved_teams
+      `SELECT name, roster, stage, revision, base_team_slug FROM saved_teams
         WHERE id = $1 AND ($2::uuid IS NULL OR user_id = $2::uuid) FOR UPDATE`,
       [teamId, owner],
     )).rows[0];
@@ -210,6 +261,7 @@ export async function writeSavedTeam({ teamId, ownerId, name, baseTeamSlug, logo
       await client.query("ROLLBACK");
       return { conflict: current };
     }
+    if (name !== locked.name) refuseLongTeamName(name);
     if (!actor.admin) await refuseWhilePlaying(client, teamId);
     const before = normalizeDraft(locked.roster);
     if (!actor.admin) protectAdminEdits(before, roster);

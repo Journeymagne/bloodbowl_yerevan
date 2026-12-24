@@ -751,6 +751,23 @@ test("evaluateBackupStatus: more dumps than the retention limit still fails (rot
 // symlink is not a dump either script created, whether or not its target
 // exists, so neither counts it. --------------------------------------------
 
+/**
+ * The environment of a CLI run on a machine without systemd, whatever machine the test runs on: a `systemctl`
+ * of the test's own comes first on PATH and fails, as the real one does where systemd is not running.
+ *
+ * Left to the machine, the CLI asks its systemd about the league's backup units. Where systemd runs and the
+ * units were never installed (a CI runner, a Linux desktop) it rightly answers NOT OK, and a test about the
+ * directory listing would fail over something it is not about.
+ */
+async function withoutSystemd(t, env) {
+  const bin = await fs.mkdtemp(path.join(os.tmpdir(), "gata-no-systemd-"));
+  t.after(() => fs.rm(bin, { recursive: true, force: true }));
+  const standIn = path.join(bin, "systemctl");
+  await fs.writeFile(standIn, "#!/bin/sh\nexit 1\n");
+  await fs.chmod(standIn, 0o755);
+  return { ...env, PATH: `${bin}${path.delimiter}${env.PATH ?? ""}` };
+}
+
 test("a dangling symlink is excluded from the count, not reported as an unreadable entry", posixOnly, async (t) => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "gata-backup-status-"));
   t.after(() => fs.rm(dir, { recursive: true, force: true }));
@@ -765,7 +782,7 @@ test("a dangling symlink is excluded from the count, not reported as an unreadab
     path.join(dir, formatDumpName(new Date(Date.now() - 60 * 60 * 1000))),
   );
 
-  const { stdout } = await run("node", [cliPath], { env: { ...process.env, BACKUP_DIR: dir } });
+  const { stdout } = await run("node", [cliPath], { env: await withoutSystemd(t, { ...process.env, BACKUP_DIR: dir }) });
   assert.match(stdout, /dumps:\s+1 /);
   assert.doesNotMatch(stdout, /unreadable/);
   assert.match(stdout, /\nOK/);
@@ -787,7 +804,7 @@ test("a symlink to a real dump file is also excluded from the count, matching ro
   await fs.writeFile(target, "x".repeat(2048));
   await fs.symlink(target, path.join(dir, formatDumpName(new Date(Date.now() - 24 * 60 * 60 * 1000))));
 
-  const { stdout } = await run("node", [cliPath], { env: { ...process.env, BACKUP_DIR: dir } });
+  const { stdout } = await run("node", [cliPath], { env: await withoutSystemd(t, { ...process.env, BACKUP_DIR: dir }) });
   assert.match(stdout, /dumps:\s+1 /);
   assert.doesNotMatch(stdout, /unreadable/);
   assert.match(stdout, /\nOK/);

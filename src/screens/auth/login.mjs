@@ -12,15 +12,23 @@
  * Where a sign-in leads is not this screen's: the session tells the app, and the
  * router sends the coach back where they were sent from, or home
  * (core/routes.mjs, resolveRedirect).
+ *
+ * An administrator may close registration (data/registration.mjs). The register tab
+ * asks each time it is entered and draws the form meanwhile; told that the site is
+ * closed — by that answer, or by the server refusing the form — it draws the words
+ * that say so in the form's place. What the site said last is kept for the next
+ * visit, and a site that does not say is taken to be open: the server refuses, not
+ * the page.
  */
 import { refusalText } from "../../core/api.mjs";
-import { escapeHtml, listenerGroup, patch } from "../../core/dom.mjs";
+import { drawKeepingFocus, escapeHtml, listenerGroup, patch } from "../../core/dom.mjs";
 import { t } from "../../core/i18n.mjs";
 import { authUrl, matchRoute, routeFromHash } from "../../core/routes.mjs";
 import { onScreenLeave } from "../../core/screen-lifecycle.mjs";
 import { view } from "../../core/view.mjs";
+import { readRegistrationOpen } from "../../data/registration.mjs";
 import { register, sessionFailureText, signIn } from "../../data/session.mjs";
-import { normalizeTelegram, registrationProblems } from "../../domain/account.mjs";
+import { LOGIN_MAX_LENGTH, normalizeTelegram, registrationProblems } from "../../domain/account.mjs";
 import { renderCrest } from "../../shell/crest.mjs";
 import { renderButton } from "../../ui/button.mjs";
 import { renderCallout } from "../../ui/callout.mjs";
@@ -34,6 +42,7 @@ import { renderPasswordMeter } from "./password-meter.mjs";
  */
 export function problemText(code) {
   if (code === "LOGIN_TOO_SHORT") return t("error.LOGIN_TOO_SHORT");
+  if (code === "LOGIN_TOO_LONG") return t("error.LOGIN_TOO_LONG", { limit: LOGIN_MAX_LENGTH });
   if (code === "TELEGRAM_REQUIRED") return t("error.TELEGRAM_REQUIRED");
   if (code === "TELEGRAM_FORMAT") return t("auth.telegramFormat");
   if (code === "PASSWORD_TOO_SHORT") return t("error.PASSWORD_TOO_SHORT");
@@ -44,9 +53,9 @@ export function problemText(code) {
 /** The fields a refusal of the server is about, by its code. */
 function refusedFields(code) {
   if (code === "WRONG_LOGIN_OR_PASSWORD") return ["login", "password"];
-  if (code === "LOGIN_ALREADY_REGISTERED" || code === "LOGIN_TOO_SHORT") return ["login"];
+  if (code === "LOGIN_ALREADY_REGISTERED" || code === "LOGIN_TOO_SHORT" || code === "LOGIN_TOO_LONG") return ["login"];
   if (code === "PASSWORD_TOO_SHORT") return ["password"];
-  if (code === "TELEGRAM_REQUIRED") return ["telegram"];
+  if (code === "TELEGRAM_REQUIRED" || code === "TELEGRAM_TOO_LONG") return ["telegram"];
   return [];
 }
 
@@ -105,6 +114,14 @@ function forgotHtml(open) {
     + `<p class="g-auth__forgot" id="auth-forgot"${open ? "" : " hidden"}>${escapeHtml(t("auth.forgotText"))}</p>`;
 }
 
+/**
+ * In the registration form's place on a site whose registration is closed: that it is, and whom to write to. It
+ * can take the focus (`tabindex="-1"`): the field or the button that held it goes with the form.
+ */
+function closedHtml() {
+  return `<div class="g-auth__closed" data-auth-closed tabindex="-1">${renderCallout({ title: t("auth.closed.title"), sub: t("auth.closed.text") })}</div>`;
+}
+
 function switchHtml(registering) {
   const [question, mode, label] = registering
     ? [t("auth.haveAccountShort"), "login", t("auth.toLogin")]
@@ -121,7 +138,8 @@ function switchHtml(registering) {
  * @param {boolean} form.forgotOpen the password help is open
  * @param {boolean} form.pending a try is on its way
  * @param {boolean} [form.created] the account was made but the session not read: the button signs in to it now
- * @param {null|{text: string, sub?: string, fields: string[], created?: boolean}} form.error what was said about the last try
+ * @param {boolean} [form.closed] the site takes no new accounts: the register tab says so in the form's place
+ * @param {null|{text: string, sub?: string, fields: string[], created?: boolean, closed?: boolean}} form.error what was said about the last try
  * @returns {string}
  */
 export function loginMarkup(form) {
@@ -136,18 +154,21 @@ export function loginMarkup(form) {
   });
   const submit = renderButton({ label: signsIn ? t("auth.toLogin") : t("auth.createAccount"), kind: "primary", type: "submit", disabled: !ready });
   const after = registering ? `<p class="g-auth__note">${escapeHtml(t("auth.registerNote"))}</p>` : forgotHtml(form.forgotOpen);
+  const body = registering && form.closed
+    ? closedHtml()
+    : `<form class="g-auth__form" data-auth-form novalidate${form.pending ? ' aria-busy="true"' : ""}>
+        ${alertHtml(form.error)}
+        ${fieldsHtml(form)}
+        ${submit}
+        ${after}
+      </form>`;
   return `<div class="g-auth">
   ${brandHtml()}
   <div class="g-auth__sheet">
     <div class="g-auth__panel">
       <h1 class="g-auth__title">${escapeHtml(registering ? t("auth.title.register") : t("auth.title.login"))}</h1>
       ${modes}
-      <form class="g-auth__form" data-auth-form novalidate${form.pending ? ' aria-busy="true"' : ""}>
-        ${alertHtml(form.error)}
-        ${fieldsHtml(form)}
-        ${submit}
-        ${after}
-      </form>
+      ${body}
       ${switchHtml(registering)}
     </div>
   </div>
@@ -164,9 +185,10 @@ export function loginMarkup(form) {
  * what was typed.
  *
  * @param {object} form as loginMarkup takes it
- * @returns {Promise<null|{text: string, sub?: string, fields: string[], created?: boolean}>} null once
- *   signed in (the session's listeners and the router take it from there); otherwise what to say, the
- *   fields it is about, and `created` when the account was made all the same
+ * @returns {Promise<null|{text: string, sub?: string, fields: string[], created?: boolean, closed?: boolean}>} null
+ *   once signed in (the session's listeners and the router take it from there); otherwise what to say, the
+ *   fields it is about, `created` when the account was made all the same, and `closed` when the site refused
+ *   the registration because it takes none
  */
 export async function submitAuth(form) {
   const login = String(form.login ?? "").trim();
@@ -178,7 +200,8 @@ export async function submitAuth(form) {
       ? await register({ login, password, telegram: normalizeTelegram(form.telegram) })
       : await signIn({ login, password });
   } catch (error) {
-    return { text: refusalText(error), fields: refusedFields(error?.code) };
+    const said = { text: refusalText(error), fields: refusedFields(error?.code) };
+    return registering && error?.code === "REGISTRATION_CLOSED" ? { ...said, closed: true } : said;
   }
   if (status === "signed-in") return null;
   // "offline": in, with the account unread; the token stays and the next load reads it. "guest": /me said
@@ -194,7 +217,7 @@ export async function submitAuth(form) {
 // ---------------------------------------------------------------------------
 
 /** What the screen holds between keystrokes. It outlives a redraw and the switch between the two modes. */
-const form = { mode: "login", login: "", password: "", telegram: "", repeat: "", show: false, touched: false, forgotOpen: false, pending: false, created: false, error: null };
+const form = { mode: "login", login: "", password: "", telegram: "", repeat: "", show: false, touched: false, forgotOpen: false, pending: false, created: false, closed: false, error: null };
 const TYPED = new Set(["login", "telegram", "password", "repeat"]);
 /** The mode on the page, or null while the coach is elsewhere: an answer that comes after they left draws nothing. */
 let shown = null;
@@ -203,6 +226,22 @@ const isSignInScreen = (hash) => ["login", "register"].includes(matchRoute(route
 
 function draw() {
   patch(view, loginMarkup(form));
+}
+
+/**
+ * Draw the register tab the other way, closed or open again. A focus the form held goes to the words that took
+ * its place, and one those words held to the first field of the form that came back.
+ */
+function drawClosedOrOpen() {
+  drawKeepingFocus(view, draw, form.closed ? "[data-auth-closed]" : "#auth-login");
+}
+
+/** Ask the site whether it takes new accounts. One that does not say changes nothing: what it said last stands. */
+async function askRegistration() {
+  const open = await readRegistrationOpen();
+  if (open === null || form.closed === !open) return;
+  form.closed = !open;
+  if (shown === "register") drawClosedOrOpen();
 }
 
 /** Typing takes back what the server said about the last try. */
@@ -233,6 +272,12 @@ async function submit() {
   draw();
   const error = await submitAuth({ ...form });
   form.pending = false;
+  if (error?.closed) {
+    // The site closed after the tab asked: the words take the form's place, and say what the refusal said.
+    form.closed = true;
+    if (shown) drawClosedOrOpen();
+    return;
+  }
   if (error) {
     form.error = error;
     if (error.created) form.created = true;
@@ -286,4 +331,5 @@ export function renderLogin(mode) {
   shown = next;
   draw();
   release = wire();
+  if (next === "register") void askRegistration();
 }

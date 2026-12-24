@@ -252,6 +252,24 @@ test("the admin's writes answer as the server does: a password once, a coach mad
   assert.deepEqual(codeOf(await ask(mock, "PATCH", "/api/admin/teams/zz", {})), [404, "TEAM_NOT_FOUND"]);
 });
 
+test("the switch of registration: open at the start, moved by an admin with true or false, and said to the list and to the sign-in page", async () => {
+  const mock = freshMock();
+  const asked = () => ask(mock, "GET", "/api/auth/registration");
+  assert.deepEqual(await asked(), { status: 200, payload: { open: true } });
+  assert.equal((await ask(mock, "GET", "/api/admin/users")).payload.registrationOpen, true);
+  for (const body of [{}, { open: "false" }, { open: 0 }]) {
+    const answer = await ask(mock, "PATCH", "/api/admin/registration", body);
+    assert.deepEqual([...codeOf(answer), answer.payload.error.params.field], [400, "FIELD_INVALID", "open"], JSON.stringify(body));
+  }
+  assert.deepEqual(await ask(mock, "PATCH", "/api/admin/registration", { open: false }), { status: 200, payload: { open: false } });
+  assert.deepEqual([(await asked()).payload, (await ask(mock, "GET", "/api/admin/users")).payload.registrationOpen], [{ open: false }, false]);
+  assert.deepEqual((await ask(mock, "PATCH", "/api/admin/registration", { open: true })).payload, { open: true });
+  // A coach who is no admin does not move it, and is told where it stands like any visitor.
+  const coachMock = freshMock({ admin: false });
+  assert.deepEqual(codeOf(await ask(coachMock, "PATCH", "/api/admin/registration", { open: false })), [403, "ADMIN_REQUIRED"]);
+  assert.deepEqual(await ask(coachMock, "GET", "/api/auth/registration"), { status: 200, payload: { open: true } });
+});
+
 test("mock-api.mjs asks the administration right after the sign-in, and its player pages answer none of the admin's routes", () => {
   const api = readFileSync(new URL("../scripts/mock-api.mjs", import.meta.url), "utf8");
   assert.match(api, /import \{ answerAdmin \} from "\.\/mock\/admin\.mjs";/);

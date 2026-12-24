@@ -9,6 +9,10 @@
  * round can be generated), the search, a row per coach to his page, and «+ Coach with a team» the whole width.
  * «Import as a list» is not drawn (question 4: no such path on the server).
  *
+ * With «+ Coach with a team» stands the switch of registration (server/auth/registration.mjs): open, anyone makes an
+ * account on the sign-in page; closed, the admin adds coaches himself. It is drawn where the coaches' list says it
+ * stands, moved at once by a press and sent once; a refusal puts it back and says why.
+ *
  * The search is the page's own: by login or Telegram, any case, part of either; a keystroke patches the list alone,
  * the focus in the field. The coaches are read when the screen is entered (`GET /api/admin/users`), with the season
  * for its name and its round; a coach who is no admin is shown the banner of the section and nothing is read. The
@@ -22,7 +26,7 @@ import { adminCoachUrl } from "../../core/routes.mjs";
 import { onScreenLeave } from "../../core/screen-lifecycle.mjs";
 import { state } from "../../core/state.mjs";
 import { view } from "../../core/view.mjs";
-import { readAdminUsers } from "../../data/admin.mjs";
+import { adminRequest, readAdminUsers } from "../../data/admin.mjs";
 import { renderButton } from "../../ui/button.mjs";
 import { renderCallout } from "../../ui/callout.mjs";
 import { coachInitial, renderCoachLetter } from "../../ui/coach-letter.mjs";
@@ -30,10 +34,14 @@ import { icon } from "../../ui/icons.mjs";
 import { assertLinkHref } from "../../ui/markup.mjs";
 import { renderSearchField } from "../../ui/search-field.mjs";
 import { renderStatusChip } from "../../ui/status-chip.mjs";
+import { renderToggle, wireToggles } from "../../ui/toggle.mjs";
 import { loadSeason } from "../season/season-data.mjs";
 import { isPhone, onPhoneChange } from "../team/roster/screen.mjs";
 import { closeCoachNew, openCoachNew } from "./coach-new.mjs";
 import { adminHeadMarkup, adminRefusalMarkup, isAdminViewer } from "./frame.mjs";
+
+/** The switch of registration, as `wireToggles` reports it. */
+const REGISTRATION_KEY = "registration";
 
 /** Text as it is searched: no case, one blank between words, none around. */
 const searchable = (text) => String(text ?? "").toLowerCase().replace(/\s+/g, " ").trim();
@@ -74,8 +82,10 @@ function roundOf(season) {
  * @param {string} [input.query] what the search holds, as typed
  * @param {object|null} [input.season] `/api/season`, null while it is not read
  * @param {boolean} [input.phone] AdminMobile's form, which alone has the round's card
+ * @param {boolean} [input.registrationOpen] where the switch of registration stands; anything else, and none is drawn
+ * @param {string} [input.registrationAlert] why the last press of the switch did not go through
  */
-export function coachesModel({ users, query = "", season = null, phone = false }) {
+export function coachesModel({ users, query = "", season = null, phone = false, registrationOpen, registrationAlert = "" }) {
   const wanted = searchable(query);
   const rows = users
     .filter((user) => !wanted || searchable(user.login).includes(wanted) || searchable(user.telegram).includes(wanted))
@@ -88,6 +98,7 @@ export function coachesModel({ users, query = "", season = null, phone = false }
     count: { coaches: users.length, teams: users.reduce((sum, user) => sum + amount(user.savedTeamCount), 0) },
     seasonName: season?.season?.name ?? "",
     round: phone ? roundOf(season) : null,
+    registration: typeof registrationOpen === "boolean" ? { open: registrationOpen, alert: registrationAlert } : null,
   };
 }
 
@@ -158,6 +169,18 @@ const searchMarkup = (model) => renderSearchField({
 /** «+ Coach with a team»: a desk's at the right of the search, a phone's the whole width under the coaches. */
 const addMarkup = (phone) => renderButton({ label: t("administration.newCoach"), kind: phone ? "outline" : "primary", block: phone, dialog: true, data: { coachNew: "" } });
 
+/**
+ * The switch of registration on its card: one name in both states, and under it what the state means for a
+ * newcomer. The place for a refusal is always on the page, so a screen reader hears what is put in it.
+ */
+function signupMarkup(registration) {
+  if (!registration) return "";
+  const caption = t(registration.open ? "administration.registration.open" : "administration.registration.closed");
+  const toggle = renderToggle({ key: REGISTRATION_KEY, label: t("administration.registration"), caption, checked: registration.open });
+  const alert = registration.alert ? renderCallout({ tone: "danger", title: registration.alert }) : "";
+  return `<div class="g-coaches__signup g-admin__card">${toggle}<div class="g-coaches__signupalert" role="alert">${alert}</div></div>`;
+}
+
 /** The head of the form of the width: a desk's band with the counts, a phone's title. */
 function headMarkup(model) {
   if (model.phone) return adminHeadMarkup({ title: t("administration.title"), section: "coaches", phone: true });
@@ -174,9 +197,10 @@ const frameMarkup = (phone, head, body) => `${head}<div class="g-admin__main g-c
  */
 export function coachesMarkup(model) {
   const list = `<div class="g-coaches__list" data-coach-list>${listMarkup(model)}</div>`;
+  const signup = signupMarkup(model.registration);
   const body = model.phone
-    ? `${roundMarkup(model.round)}${searchMarkup(model)}${list}<div class="g-coaches__add">${addMarkup(true)}</div>`
-    : `<div class="g-coaches__tools">${searchMarkup(model)}<div class="g-coaches__new">${addMarkup(false)}</div></div>${list}`;
+    ? `${roundMarkup(model.round)}${searchMarkup(model)}${list}<div class="g-coaches__add">${addMarkup(true)}</div>${signup}`
+    : `<div class="g-coaches__tools">${searchMarkup(model)}<div class="g-coaches__new">${addMarkup(false)}</div></div>${signup}${list}`;
   return frameMarkup(model.phone, headMarkup(model), body);
 }
 
@@ -192,15 +216,41 @@ function waitMarkup(visit, phone) {
 }
 
 /** The model of the visit as it stands. */
-const modelOf = (visit) => coachesModel({ users: visit.users, query: visit.query, season: state.season.data ?? null, phone: isPhone() });
+const modelOf = (visit) => coachesModel({
+  users: visit.users, query: visit.query, season: state.season.data ?? null, phone: isPhone(),
+  registrationOpen: visit.registrationOpen, registrationAlert: visit.registrationAlert,
+});
 
 /** The page as the visit holds it. */
 const markupOf = (visit) => (visit.users ? coachesMarkup(modelOf(visit)) : waitMarkup(visit, isPhone()));
 
-/** The coaches as read: the list, or why not. */
+/** The coaches as read, and with them where the switch of registration stands: the list, or why not. */
 function took(visit, answer) {
-  if (answer.users) Object.assign(visit, { users: answer.users, error: "" });
+  if (answer.users) Object.assign(visit, { users: answer.users, error: "", registrationOpen: answer.registrationOpen ?? null });
   else if (!visit.users) visit.error = answer.error;
+}
+
+/**
+ * A press of the switch of registration. It is drawn at once and sent once (data/admin.mjs: nothing goes while
+ * another write is on its way), and then the switch says what the server holds: its answer; where it stood, with
+ * the server's words, when it refused; and what the coaches' list, read again, says when the answer was lost and
+ * the write may have been made.
+ */
+async function moveRegistration(visit, draw, open) {
+  const stood = visit.registrationOpen;
+  Object.assign(visit, { registrationOpen: open, registrationAlert: "" });
+  draw();
+  const { answer, refusal, unknown } = await adminRequest("/api/admin/registration", { method: "PATCH", body: { open } });
+  if (!visit.here) return;
+  if (typeof answer?.open === "boolean") {
+    Object.assign(visit, { registrationOpen: answer.open, registrationAlert: "" });
+  } else {
+    Object.assign(visit, { registrationOpen: stood, registrationAlert: refusal ?? t("request.noAnswer") });
+    const again = unknown ? await readAdminUsers() : null;
+    if (!visit.here) return;
+    if (again?.users) took(visit, again);
+  }
+  draw();
 }
 
 /**
@@ -229,7 +279,7 @@ export async function renderAdminCoaches() {
     view.querySelector("h1")?.focus();
     return;
   }
-  const visit = { here: true, users: null, error: "", query: "" };
+  const visit = { here: true, users: null, error: "", query: "", registrationOpen: null, registrationAlert: "" };
   const draw = () => {
     if (visit.here) patch(view, markupOf(visit));
   };
@@ -248,6 +298,9 @@ export async function renderAdminCoaches() {
     },
   }));
   group.on("click", "[data-coaches-again]", () => void read(visit, draw));
+  group.own(wireToggles(view, (key, checked) => {
+    if (key === REGISTRATION_KEY) void moveRegistration(visit, draw, checked);
+  }));
   group.own(onPhoneChange(() => drawKeepingFocus(view, draw, "h1")));
   onScreenLeave("admin-coaches", () => {
     visit.here = false;
