@@ -9,7 +9,8 @@
  *   :5174  bloodbowl-mock-api          a coach with five teams and six matches
  *   :5175  bloodbowl-mock-api-admin    MOCK_ADMIN=1, the same coach as an administrator
  *   :5176  bloodbowl-mock-api-empty    MOCK_EMPTY=1, a coach with no team and no match
- * MOCK_PORT picks the port. The launch configs set these through `env` (as the
+ * MOCK_PORT picks the port (0: one the system picks, named in the line the mock prints
+ * as it starts; test/mock-team-delete.test.mjs). The launch configs set these through `env` (as the
  * release 2.1.0 maintenance config did): the config format names a command and
  * its arguments, not an environment, and `npx --yes cross-env` fetched an
  * unpinned package from the registry at every start.
@@ -524,4 +525,4 @@ const server = http.createServer(async (request, response) => {
 
 // The loopback address only: it answers with whatever is signed in to anyone who asks, so
 // it must not be reachable from the network the machine is on.
-server.listen(port, "127.0.0.1", () => console.log(`mock api on http://127.0.0.1:${port}`));
+server.listen(port, "127.0.0.1", () => console.log(`mock api on http://127.0.0.1:${server.address().port}`));

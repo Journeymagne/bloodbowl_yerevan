@@ -105,6 +105,27 @@ test("a request with no connection to speak of is counted with the others like i
   assert.deepEqual(clientAddress({ headers: {}, socket: {} }, docker), { address: "unknown", shared: true });
 });
 
+test("whatever a connection and a header say, there is something to count by: reading them refuses no request", () => {
+  const named = parseTrustedProxies("172.18.0.0/16, 127.0.0.1, ::1, fd00:1::/64", quiet);
+  const proxy = "172.18.0.2";
+  const odd = [
+    // what a header may end in that is no address
+    [proxy, ""], [proxy, ","], [proxy, " , ,"], [proxy, "unknown"], [proxy, "203.0.113.7:5678"], [proxy, "[2001:db8::1]:443"], [proxy, "[2001:db8::1]"],
+    [proxy, "2001:db8::1%eth0%eth1"], [proxy, "%"], [proxy, "::ffff:"], [proxy, "1::2::3"], [proxy, "203.0.113.7/32"], [proxy, "0x7f.1"], [proxy, "\u0000"], [proxy, "203.0.113.7\n"],
+    // and that is one, written every way
+    [proxy, "fe80::1%eth0"], [proxy, "::"], [proxy, "0.0.0.0"], [proxy, "::ffff:203.0.113.7"], [proxy, "::ffff:cb00:7107"], [proxy, "::203.0.113.7"], [proxy, "2001:DB8:0:1:FFFF::1"],
+    [proxy, "::ffff:172.18.0.1"], [proxy, `${"x".repeat(100_000)}, 203.0.113.7`], [proxy, "203.0.113.7, ".repeat(20_000)],
+    // a connection that is a named proxy's, another's, or nobody's
+    ["::ffff:ac12:2", " 203.0.113.9 "], ["fd00:1::5", "::ffff:203.0.113.9"], ["fe80::1%eth0", "203.0.113.7"], ["::", "203.0.113.7"], ["0.0.0.0", "203.0.113.7"],
+    ["not-an-address", "203.0.113.7"], ["203.0.113.7:5678", "203.0.113.7"], ["[::1]:3002", undefined], ["", "203.0.113.7"], [" ", undefined], [undefined, "203.0.113.7"],
+  ];
+  for (const [peer, header] of odd) {
+    const { address, shared } = clientAddress(request(peer, header), named, quiet);
+    assert.ok(typeof address === "string" && address.length > 0 && typeof shared === "boolean",
+      `${JSON.stringify([peer, header]).slice(0, 80)} gave ${JSON.stringify({ address, shared })}`);
+  }
+});
+
 test("the list takes addresses and subnets of either family, by comma or space", () => {
   const list = parseTrustedProxies("127.0.0.1 10.1.0.0/16,fd00::/8 ,::1", quiet);
   assert.equal(list.check("127.0.0.1", "ipv4"), true);
