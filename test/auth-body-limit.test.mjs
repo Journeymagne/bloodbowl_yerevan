@@ -4,6 +4,8 @@
  */
 import test from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 
 import { callApi, seedCoach, withApiDatabase } from "./helpers/api-db.mjs";
 import { scratchSkip } from "./helpers/scratch-db.mjs";
@@ -29,3 +31,22 @@ test("so is a registration", db, () => withApiDatabase(async ({ client }) => {
   assert.equal((await client.query("SELECT count(*)::int AS n FROM users WHERE login = 'bl-newcomer'")).rows[0].n, 0);
   assert.equal((await register({})).status, 201, "and one that fits makes the account");
 }));
+
+test("a limit for every body that is not a number leaves both limits standing", () => {
+  const script = `
+    import { readJson } from "./server/http/responses.mjs";
+    const body = (bytes) => Object.assign((async function* () { yield Buffer.from(JSON.stringify({ a: "x".repeat(bytes) })); })(), { pause() {} });
+    const verdict = (reading) => reading.then(() => "read", (error) => [error.status, error.code, error.params]);
+    console.log(JSON.stringify([
+      await verdict(readJson(body(20_000), { limitBytes: 16 * 1024 })),
+      await verdict(readJson(body(4 * 1024 * 1024))),
+      await verdict(readJson(body(20_000))),
+    ]));
+  `;
+  const env = { ...process.env, MAX_REQUEST_BODY_BYTES: "three megabytes" };
+  // The script names the module from the repository's root, wherever the tests were started from.
+  const cwd = fileURLToPath(new URL("..", import.meta.url));
+  const out = execFileSync(process.execPath, ["--input-type=module", "-e", script], { cwd, env, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+  assert.deepEqual(JSON.parse(out.trim().split("\n").pop()), [[413, "BODY_TOO_LARGE", { limitKb: 16 }], [413, "BODY_TOO_LARGE", { limitKb: 3072 }], "read"],
+    "a sign-in's, every body's, and a body within both");
+});
