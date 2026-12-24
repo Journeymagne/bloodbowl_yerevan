@@ -1,6 +1,12 @@
 import { randomBytes, randomInt } from "node:crypto";
 import { createMatch, record, teamName } from "../../src/play/model.mjs";
 import { actingSide, applyCommand } from "../../src/play/engine.mjs";
+import { positiveIntegerFromEnv } from "../config/env-number.mjs";
+import { clientAddress } from "../http/client-address.mjs";
+
+/** How many rooms the server keeps, and how many of them one visitor may have opened. */
+const ROOMS = 100;
+const ROOMS_PER_ADDRESS = positiveIntegerFromEnv("PLAY_ROOMS_PER_ADDRESS", 8);
 
 export const playJson = (response, status, body) => {
   response.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
@@ -58,8 +64,31 @@ function mutate(room, side, body) {
   room.state = applyCommand(room.state, body.command, random);
 }
 
-/** In-memory exhibitions; an optional league adapter supplies canonical teams at creation. */
-export function createRoomHandler({ start, requireCoach } = {}) {
+/**
+ * Makes way for one more room of a visitor's: at the limit, the one of theirs that has been quiet longest
+ * with nobody at the table is closed. A room somebody is in is never closed for it: when every one of
+ * them is in use the visitor is told so (429).
+ *
+ * @param {Map<string, object>} rooms
+ * @param {string} owner the visitor's address, as the rooms they opened carry it
+ * @param {number} limit
+ */
+function makeWayFor(rooms, owner, limit) {
+  const own = [...rooms.values()].filter(room => room.owner === owner);
+  if (own.length < limit) return;
+  const quiet = own.filter(room => room.connections.every(set => !set.size)).sort((a, b) => a.updated - b.updated)[0];
+  if (!quiet) throw Object.assign(new Error("Too many rooms are open from this address. Finish one of them first."), { status: 429 });
+  rooms.delete(quiet.code);
+}
+
+/**
+ * In-memory exhibitions; an optional league adapter supplies canonical teams at creation.
+ *
+ * A room belongs to the address that opened it, and an address has `roomsPerAddress` of them
+ * (`PLAY_ROOMS_PER_ADDRESS`) — where the address is one visitor's (server/http/client-address.mjs). Behind
+ * a proxy the server was not told of all visitors share one, and only the server's own limit holds.
+ */
+export function createRoomHandler({ start, requireCoach, roomsPerAddress = ROOMS_PER_ADDRESS } = {}) {
   const rooms = new Map();
   return async function handleRoom(request, response, url) {
     if (!url.pathname.startsWith("/api/play/")) return false;
@@ -70,13 +99,18 @@ export function createRoomHandler({ start, requireCoach } = {}) {
         if (Date.now() - room.updated > 7200000 && room.connections.every(set => !set.size)) rooms.delete(code);
       }
       if (url.pathname === "/api/play/rooms" && request.method === "POST") {
-        if (rooms.size >= 100) throw new Error("The demo server is full.");
+        if (rooms.size >= ROOMS) throw new Error("The demo server is full.");
         const body = await readPlayBody(request);
         if (body.teams && !start) throw new Error("Open the league site to play with database teams.");
         const state = await start?.(request, body) || createMatch();
+        // Nothing waits from here to `rooms.set`: counting a visitor's rooms, closing one and opening one are a single step.
+        const { address, shared } = clientAddress(request);
+        const owner = shared ? null : address;
+        if (owner) makeWayFor(rooms, owner, roomsPerAddress);
+        if (rooms.size >= ROOMS) throw new Error("The demo server is full.");
         let code;
         do { code = randomBytes(4).toString("hex").slice(0, 6).toUpperCase(); } while (rooms.has(code));
-        const room = { code, state, league: Boolean(body.teams), tokens: [token(), null], connections: [new Set(), new Set()], updated: Date.now() };
+        const room = { code, state, owner, league: Boolean(body.teams), tokens: [token(), null], connections: [new Set(), new Set()], updated: Date.now() };
         rooms.set(code, room);
         json(response, 201, { ...snapshot(room), side: 0, token: room.tokens[0] });
         return true;

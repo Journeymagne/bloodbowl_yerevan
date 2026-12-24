@@ -58,7 +58,11 @@ export const zones = (s, p, x = p.x, y = p.y) => s.players.filter(q =>
   q.team !== p.team && q.status === "standing" && distance(q, { x, y }) === 1).length;
 
 export function record(s, text, kind = "info") {
-  if (kind === "chat" && s.pending?.type === "roll") s.pending.transaction.chat.push({ text, kind });
+  if (kind === "chat" && s.pending?.type === "roll") {
+    // Written again after the roll, into a log of a hundred lines: more than that is never read.
+    const { transaction } = s.pending;
+    transaction.chat = [...transaction.chat, { text, kind }].slice(-100);
+  }
   s.log.push({ text, kind });
   s.log = s.log.slice(-100);
   s.notice = text;
