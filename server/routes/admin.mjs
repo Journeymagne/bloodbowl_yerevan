@@ -72,7 +72,7 @@ function sendError(response, status, code, params) {
 export async function handleAdminRoutes(request, response, url) {
   if (await handleAdminAwaitingRoute(request, response, url)) return true;
   if (await handleAdminCoachRoutes(request, response, url)) return true; // POST /api/admin/coaches
-  if (await handleAdminTeamWrites(request, response, url)) return true; // /api/admin/teams/:id/{treasury,players/:pid/death,fallen[/:fid]}
+  if (await handleAdminTeamWrites(request, response, url)) return true; // /api/admin/teams/:id/{edits,treasury,players/:pid/death,fallen[/:fid]}
 
   if (url.pathname === "/api/admin/users" && request.method === "GET") {
     const user = await currentUser(request);

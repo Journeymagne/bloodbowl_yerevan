@@ -40,7 +40,7 @@ const SESSIONS = "sessions";
 // Tables the 3.0 migrations create and nothing backfills (rollout spec §5.1): a row
 // in one of them right after migrating means a migration counted something up
 // after the fact, which nobody asked it to.
-const START_EMPTY = ["team_ledger", "dice_rolls", "match_events"];
+const START_EMPTY = ["team_ledger", "dice_rolls", "match_events", "team_roster_edits"];
 const FALLEN_BACKFILL = "015_backfill_fallen_players.sql";
 
 const quote = (name) => `"${name.replace(/"/g, '""')}"`;

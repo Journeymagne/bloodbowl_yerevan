@@ -22,6 +22,7 @@
  *   who died with no record: before 3.0 kept the dead, or with nobody to mark it. He is kept as a roster holds a new
  *   player of the position, under an id of his own, so his undo puts him on the roster like any other. The roster is
  *   not touched: he is not on it.
+ * - `GET /api/admin/teams/:id/edits?before=&limit=` is the history of the team's edits, a page at a time (026).
  */
 import { isMoneyAmount, sumMoney } from "../../src/domain/money.mjs";
 import { MAX_NOTE } from "../../src/domain/roster/ledger.mjs";
@@ -30,7 +31,8 @@ import { createPlayer } from "../../src/domain/roster/schema.mjs";
 import { countToNumber, rowsForTeam } from "../../src/domain/roster/values.mjs";
 import { publicFallen } from "../api/serializers.mjs";
 import { PLAYER_ID_SOURCE, UUID_SOURCE, isUuid, teamConflict, teamForUser } from "../api/team-access.mjs";
-import { readLedgerPage, writeLedgerEntries } from "../api/team-ledger.mjs";
+import { readRosterEdits, recordRosterEdit } from "../api/roster-edits.mjs";
+import { historyPageOf, readLedgerPage, writeLedgerEntries } from "../api/team-ledger.mjs";
 import { readPublicTeam } from "../api/team-queries.mjs";
 import { currentUser } from "../auth/session.mjs";
 import { pool } from "../db/pool.mjs";
@@ -41,6 +43,7 @@ import { checkCause, returnPlayer, writeDeath } from "./team-fallen.mjs";
 
 const TREASURY = new RegExp(`^/api/admin/teams/(${UUID_SOURCE})/treasury$`, "i");
 const DEATH = new RegExp(`^/api/admin/teams/(${UUID_SOURCE})/players/(${PLAYER_ID_SOURCE})/death$`, "i");
+const EDITS = new RegExp(`^/api/admin/teams/(${UUID_SOURCE})/edits$`, "i");
 const FALLEN = new RegExp(`^/api/admin/teams/(${UUID_SOURCE})/fallen$`, "i");
 const ONE_FALLEN = new RegExp(`^/api/admin/teams/(${UUID_SOURCE})/fallen/(${UUID_SOURCE})$`, "i");
 
@@ -119,6 +122,7 @@ async function writeTreasury(client, teamId, admin, revision, { treasury, note }
     [team.id, treasury],
   );
   await writeLedgerEntries(client, { teamId: team.id, opening, entries: [{ kind: "admin", delta, note }], actorId: admin.id });
+  await recordRosterEdit(client, { team, after: { roster: { ...team.roster, treasury } }, actor: { id: admin.id, admin: true } });
   const { entries: [entry] } = await readLedgerPage(client, team.id, { limit: 1 });
   if (entry?.balanceAfter !== treasury) throw new Error(`the newest ledger line of team ${team.id} is not the admin's just written`);
   return { team: await readPublicTeam(client, team.id), entry };
@@ -130,6 +134,17 @@ async function setTreasury(request, response, teamId) {
   const body = await readJson(request);
   const asked = checkTreasury(body); // a bad body costs no transaction
   sendJson(response, 200, await withTransaction((client) => writeTreasury(client, teamId, admin, body.revision, asked)));
+}
+
+/** `GET /api/admin/teams/:id/edits?before=&limit=` → 200 `{ edits, next, since }`: who changed what, newest first (roster-edits.mjs). */
+async function sendEdits(request, response, teamId) {
+  const admin = await adminOf(request);
+  const { searchParams } = new URL(request.url, "http://localhost");
+  const page = await withTransaction(async (client) => {
+    const team = await teamForUser(client, teamId, admin, { admin: true });
+    return readRosterEdits(client, team.id, historyPageOf(searchParams));
+  }, { readOnly: true });
+  sendJson(response, 200, page);
 }
 
 /** `POST /api/admin/teams/:id/players/:pid/death` `{ cause, revision }` → 201 `{ team, fallen }`: the coach's death, by the admin. */
@@ -269,6 +284,7 @@ export async function adminTeamMatches(db, teamId) {
 
 /** The routes of this module: method, path, and who answers it with the path's ids. */
 const ROUTES = [
+  ["GET", EDITS, sendEdits],
   ["POST", TREASURY, setTreasury],
   ["POST", DEATH, markDeath],
   ["DELETE", ONE_FALLEN, undoDeath],

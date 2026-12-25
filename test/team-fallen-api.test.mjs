@@ -189,7 +189,8 @@ test("a death changes the players, their counts, the revision and the clock and 
   assert.deepEqual(Object.keys(marked.result.body).sort(), ["fallen", "team"]);
   assert.match(marked.log[1], /^SELECT .* FROM saved_teams .* FOR UPDATE$/, "the team is locked first");
   assert.deepEqual([marked.log[0], ...marked.log.slice(-2)], ["BEGIN", "COMMIT", "release"]);
-  assert.deepEqual([marked.log.filter((sql) => sql.startsWith("UPDATE")).length, marked.log.filter((sql) => sql.startsWith("INSERT")).length], [1, 1], "one death is one write of the roster and one row");
+  assert.deepEqual([marked.log.filter((sql) => sql.startsWith("UPDATE")).length, marked.log.filter((sql) => sql.startsWith("INSERT")).map((sql) => sql.split(" ")[2]).sort()],
+    [1, ["team_fallen_players", "team_roster_edits"]], "one death is one write of the roster, one row of the fallen and one of the edits");
   const dead = await teamRow(client, id);
   assert.deepEqual(rest(dead), rest(before), "every other field of the roster is as it was");
   assert.deepEqual([dead.roster.players.map((player) => player.id), dead.roster.roster, dead.revision], [["p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8", "p9", "p10"], { 0: 10 }, 2]);

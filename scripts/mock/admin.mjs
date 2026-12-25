@@ -26,6 +26,8 @@
  *                                 The coach's own teams are the admin's too (felstell's), their matches the coach's games;
  *                                 a team of the league's other coaches is the season's, with no matches. `inMatch` is
  *                                 false: no team of the administration plays here. 404 TEAM_NOT_FOUND for any other id.
+ *   GET    /api/admin/teams/:id/edits  `{edits, next, since}`: the history of a team's edits, the same four for every
+ *                                 team, on two pages.
  *   GET    /api/teams/:id/events|fallen|rolls, …/players/:pid/history   of a team the admin opens that is not the coach's
  *                                 own: none of them (`{events: [], revision}` at the team's revision). The coach's own
  *                                 are scripts/mock/roster.mjs's.
@@ -327,6 +329,26 @@ async function teamWrite(request, found, tail, { readBody, reply, refuse }) {
 const USER = /^\/api\/admin\/users\/([^/]+)(?:\/(reset-password|teams))?$/;
 const TEAM = /^\/api\/admin\/teams\/([^/]+)(?:\/(.+))?$/;
 const ACTIVATE = /^\/api\/teams\/([^/]+)\/activate$/;
+
+/** A team's history of edits, two pages of it: an administrator's fix, the coach's evening, and the team's first days. */
+const EDITS = [
+  ["boss", true, 0, [{ field: "treasury", from: 95, to: 145 }]],
+  ["orc_boss", false, 1, [
+    { field: "bribes", from: 0, to: 1 },
+    { player: { id: "p1", number: "1", name: "Thrag" }, field: "advancements", added: [{ type: "secondary", skill: "Guard" }] },
+    { player: { id: "p1", number: "1", name: "Thrag" }, field: "skills", added: [{ type: "secondary", skill: "Guard" }] },
+    { player: { id: "p2", number: "2", name: "Gorbag" }, field: "spp", key: "touchdowns", from: 2, to: 3 },
+  ]],
+  ["orc_boss", false, 26, [{ player: { id: "p9", number: "9", name: "Snik" }, field: "died", position: "Goblin" }]],
+  ["orc_boss", false, 50, [{ field: "logo", from: false, to: true }, { player: { id: "p4", number: "4", name: "Uzg" }, field: "joined", position: "Orc Lineman" }]],
+].map(([author, byAdmin, hours, changes], at) => ({ id: `edit-${at + 1}`, author, byAdmin, changes, hours }));
+
+/** `GET /api/admin/teams/:id/edits`: the first three, then, with their cursor, the rest. */
+function editsPage(request) {
+  const later = new URL(request.url, "http://localhost").searchParams.get("before") === "edit-3";
+  const dated = ({ hours, ...edit }) => ({ ...edit, createdAt: new Date(Date.now() - hours * 3_600_000).toISOString() });
+  return { edits: (later ? EDITS.slice(3) : EDITS.slice(0, 3)).map(dated), next: later ? null : "edit-3", since: new Date(Date.now() - 7 * DAY).toISOString() };
+}
 const TEAM_READ = /^\/api\/teams\/([^/]+)\/(events|fallen|rolls|players\/([^/]+)\/history)$/;
 
 /** `/api/admin/users…`: the list, a coach's page, his password, his teams, his account and his delete. */
@@ -373,6 +395,7 @@ async function answerTeamsAndSeason(request, pathname, mock, world) {
   if (!tail && method === "GET") {
     return found ? mock.reply({ owner: found.owner, team: found.team, inMatch: false, matches: found.matches }) : mock.refuse(404, "TEAM_NOT_FOUND");
   }
+  if (tail === "edits" && method === "GET") return found ? mock.reply(editsPage(request)) : mock.refuse(404, "TEAM_NOT_FOUND");
   if (!tail && method === "DELETE") return deleteTeam(world, found, mock);
   return teamWrite(request, found, tail, mock);
 }

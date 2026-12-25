@@ -46,8 +46,23 @@ export function formatMoney(amount) {
  * @returns {string}
  */
 export function formatDay(iso, { year = false } = {}) {
+  return formatDate(iso, { day: "numeric", month: "short", ...(year && { year: "numeric" }) });
+}
+
+/**
+ * A moment to the minute, by the reader's own clock: the day with its year, the hours and the minutes. A dash for
+ * anything that is not a date, as `formatDay` has it.
+ *
+ * @param {string|Date|null|undefined} iso
+ * @returns {string}
+ */
+export function formatMoment(iso) {
+  return formatDate(iso, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+}
+
+function formatDate(iso, parts) {
   const moment = typeof iso === "string" || iso instanceof Date ? new Date(iso) : null;
   if (!moment || Number.isNaN(moment.getTime())) return NO_DAY;
   const tag = INTL_TAGS[getLocale()] ?? INTL_TAGS.en;
-  return new Intl.DateTimeFormat(tag, { day: "numeric", month: "short", ...(year && { year: "numeric" }) }).format(moment);
+  return new Intl.DateTimeFormat(tag, parts).format(moment);
 }

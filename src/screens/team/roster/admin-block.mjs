@@ -21,6 +21,7 @@
  * - «Fallen, added afterwards»: a player taken off the roster before 3.0 with no post-match to record it, added in a
  *   sheet (admin/team-sheets.mjs) as one `POST /api/admin/teams/:id/fallen`; the fallen are read again after it.
  * - The team's name and logo, the owner's answer (admin-identity.mjs): its card is handed in, the last of the band.
+ * - Under the band, the history of the team's edits (admin-edits.mjs), read when it is asked for.
  *
  * Every write here is the administration's (data/admin.mjs): another tab's token sends nothing, and one goes at a time.
  */
@@ -41,6 +42,7 @@ import { renderResourceCounter } from "../../../ui/resource-counter.mjs";
 import { renderTextField } from "../../../ui/text-field.mjs";
 import { adminFallenSheetMarkup, fallenFormOf, fallenRequest } from "../../admin/team-sheets.mjs";
 import { COUNTER_KEYS, MAX_NOTE, readAmount } from "../manage/model.mjs";
+import { editsHandlers, editsMarkup } from "./admin-edits.mjs";
 import { readFallen } from "./fallen.mjs";
 import { closeSheet } from "./injury.mjs";
 import { savedRevision, stepAdminStaff } from "./save.mjs";
@@ -141,7 +143,7 @@ function fallenMarkup() {
  * @returns {string}
  */
 export function adminBlockMarkup(screen, identityHtml) {
-  return `<div class="g-adminteam">${bannerMarkup(screen)}<div class="g-admin__grid">${treasuryMarkup(screen)}${staffMarkup(screen)}${fallenMarkup()}${identityHtml}</div></div>`;
+  return `<div class="g-adminteam">${bannerMarkup(screen)}<div class="g-admin__grid">${treasuryMarkup(screen)}${staffMarkup(screen)}${fallenMarkup()}${identityHtml}</div>${editsMarkup(screen.teamId)}</div>`;
 }
 
 /** The sheet of a fallen player added afterwards while it is open on an admin's visit (screen.mjs's keeper of it). */
@@ -288,6 +290,7 @@ export function adminHandlers(saving, marks) {
     if (admin()) work().catch((error) => toastError(error));
   };
   return {
+    ...editsHandlers(saving),
     onAdminTreasuryField: (field, value) => {
       if (admin()) typed.set(teamId, { ...typed.get(teamId), [field]: value });
     },

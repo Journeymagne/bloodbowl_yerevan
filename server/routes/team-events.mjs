@@ -29,6 +29,7 @@
  */
 import { MATCH_COUNTERS, SPP_EVENT_COUNTERS, careerCounters, eventTotal, isValidEventInjury } from "../../src/domain/post-match/events.mjs";
 import { storedPlayerId } from "../../src/domain/roster/players.mjs";
+import { recordRosterEdit } from "../api/roster-edits.mjs";
 import { UUID_SOURCE, isUuid, teamForUser } from "../api/team-access.mjs";
 import { currentUser } from "../auth/session.mjs";
 import { pool } from "../db/pool.mjs";
@@ -124,9 +125,11 @@ async function writeOutsideEdit(client, { id }, user, { playerId, counter, delta
   const players = Array.isArray(team.roster?.players) ? team.roster.players : [];
   const player = players.find((item) => storedPlayerId(item) === playerId);
   if (!player) throw httpError(422, "POST_PLAYER");
-  if (takesBack({ counter, delta }) && careerCounters(player, await loadWaitingOutsideEdits(client, team.id))[counter] <= 0) {
-    throw belowZero({ playerId, counter });
-  }
+  const spp = careerCounters(player, await loadWaitingOutsideEdits(client, team.id));
+  if (takesBack({ counter, delta }) && spp[counter] <= 0) throw belowZero({ playerId, counter });
+  // The roster takes it at the finish, which is the site's write; the edit is the coach's, now.
+  const holding = (counters) => ({ roster: { players: [{ ...player, spp: counters }] } });
+  await recordRosterEdit(client, { team: { ...team, ...holding(spp) }, after: holding({ ...spp, [counter]: spp[counter] + delta }), actor: { id: user.id } });
   return recordMatchEvent(client, { teamId: team.id, pairingId: null, event: { playerId, counter, delta, injury: null }, actorId: user.id });
 }
 

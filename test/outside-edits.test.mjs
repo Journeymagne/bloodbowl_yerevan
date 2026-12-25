@@ -91,7 +91,7 @@ test("an edit outside a match is waited on only while a match of the team's own 
   assert.deepEqual([late.status, late.body.error.code], [409, "MATCH_NOT_LIVE"], "a completed post-match is a match over");
 }));
 
-test("an edit outside a match takes only its own team's row, waits on nothing after it, and writes its one row under it; a body it cannot take, or a team not his, opens no transaction", db, () => withApiDatabase(async ({ client }) => {
+test("an edit outside a match takes only its own team's row, waits on nothing after it, and writes its one row and its line of the edits under it; a body it cannot take, or a team not his, opens no transaction", db, () => withApiDatabase(async ({ client }) => {
   await startedFriendly(client);
   const token = await sessionFor(client, coaches.home.id), away = await sessionFor(client, coaches.away.id);
   await accessPostMatch(G, coaches.home); // the post-match is open: there is a row it could have locked
@@ -108,8 +108,9 @@ test("an edit outside a match takes only its own team's row, waits on nothing af
   assert.deepEqual(log.slice(-2), ["ROLLBACK", "release"]);
   assert.ok(!log.some((sql) => /^(INSERT|UPDATE|DELETE)/.test(sql)), "a refusal writes nothing");
   const writes = made.log.filter((sql) => /^(INSERT|UPDATE|DELETE)/.test(sql));
-  assert.equal(writes.length, 1);
-  assert.match(writes[0], /^INSERT INTO match_events .* clock_timestamp\(\)\) RETURNING \*$/);
+  assert.equal(writes.length, 2);
+  assert.match(writes[0], /^INSERT INTO team_roster_edits /);
+  assert.match(writes[1], /^INSERT INTO match_events .* clock_timestamp\(\)\) RETURNING \*$/);
   assert.deepEqual([made.log[0], ...made.log.slice(-2)], ["BEGIN", "COMMIT", "release"]);
   for (const [label, send, status] of [
     ["an injury", () => callApi("POST", `/api/teams/${teams.home}/events`, { token, body: { playerId: "home-2", counter: "injury", delta: 1, injury: { code: "miss" } } }), 400],

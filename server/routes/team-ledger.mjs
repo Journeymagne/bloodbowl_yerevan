@@ -16,7 +16,8 @@ import { isMoneyAmount, sumMoney } from "../../src/domain/money.mjs";
 import { VALIDATION_CODES } from "../../src/domain/roster/validate.mjs";
 import { countToNumber } from "../../src/domain/roster/values.mjs";
 import { UUID_SOURCE, teamConflict, teamForUser } from "../api/team-access.mjs";
-import { LEDGER_PAGE_SIZE, checkManualEntry, countLedgerLines, decodeLedgerCursor, ledgerSince, readLedgerPage, writeLedgerEntries } from "../api/team-ledger.mjs";
+import { checkManualEntry, countLedgerLines, historyPageOf, ledgerSince, readLedgerPage, writeLedgerEntries } from "../api/team-ledger.mjs";
+import { recordRosterEdit } from "../api/roster-edits.mjs";
 import { readPublicTeam } from "../api/team-queries.mjs";
 import { currentUser } from "../auth/session.mjs";
 import { pool } from "../db/pool.mjs";
@@ -27,26 +28,6 @@ import { refuseWhilePlaying } from "../season/live-match.mjs";
 
 const LEDGER = new RegExp(`^/api/teams/(${UUID_SOURCE})/ledger$`, "i");
 const TREASURY = new RegExp(`^/api/teams/(${UUID_SOURCE})/treasury$`, "i");
-const MAX_PAGE_SIZE = 100;
-
-/** `?limit=` as a page size: a whole number of 1 to 100, and the usual page for anything else. */
-function pageSize(params) {
-  const text = params.get("limit") ?? "";
-  const size = /^\d{1,3}$/.test(text) ? Number(text) : 0;
-  return size >= 1 && size <= MAX_PAGE_SIZE ? size : LEDGER_PAGE_SIZE;
-}
-
-/**
- * `?before=` as the cursor it names: none when it is left out or empty — the first page, so a client may send
- * the cursor it holds, empty while it holds none (R11) — and a 400 for `before` when it is no cursor of ours.
- */
-function cursorOf(params) {
-  const text = params.get("before");
-  if (text === null || text === "") return null;
-  const cursor = decodeLedgerCursor(text);
-  if (!cursor) throw httpError(400, "FIELD_INVALID", { field: "before" });
-  return cursor;
-}
 
 /**
  * The refusal for a treasury that would end below zero: the roster rule, in the shape a roster
@@ -62,7 +43,7 @@ async function sendHistory(request, response, teamId, params) {
   // database refuses a write inside it. The team comes first, so a stranger is told 404 whatever the cursor.
   const history = await withTransaction(async (client) => {
     const team = await teamForUser(client, teamId, user, { admin: true });
-    const page = await readLedgerPage(client, team.id, { before: cursorOf(params), limit: pageSize(params) });
+    const page = await readLedgerPage(client, team.id, historyPageOf(params));
     return { ...page, since: await ledgerSince(client), total: await countLedgerLines(client, team.id) };
   }, { readOnly: true });
   sendJson(response, 200, history);
@@ -93,6 +74,7 @@ async function writeEntry(client, teamId, user, revision, { delta, reason, note 
     [team.id, closing],
   );
   await writeLedgerEntries(client, { teamId: team.id, opening, entries: [{ kind: "manual", delta, reason, note }], actorId: user.id });
+  await recordRosterEdit(client, { team, after: { roster: { ...team.roster, treasury: closing } }, actor: { id: user.id } });
   const { entries: [entry] } = await readLedgerPage(client, team.id, { limit: 1 });
   if (entry?.balanceAfter !== closing) throw new Error(`the newest ledger line of team ${team.id} is not the entry just written`);
   return { team: await readPublicTeam(client, team.id), entry };

@@ -48,6 +48,8 @@ const NOT_A_TIME = new Set(["22007", "22008", "22009"]);
 
 /** How many lines a page holds unless the caller asks for another number. */
 export const LEDGER_PAGE_SIZE = 20;
+/** The most a caller may ask for. */
+const MAX_PAGE_SIZE = 100;
 
 const PAGE_SQL = `
   SELECT id, kind, delta::text, balance_after::text, reason, note, pairing_id, created_at, created_at::text AS at
@@ -114,18 +116,53 @@ function ledgerEntry(row) {
  * @returns {Promise<{ entries: object[], next: string|null }>}
  * @throws 400 FIELD_INVALID `before` when the cursor's time is none the database takes
  */
-export async function readLedgerPage(db, teamId, { before = null, limit = LEDGER_PAGE_SIZE } = {}) {
-  let rows;
+export async function readLedgerPage(db, teamId, page) {
+  const { rows, next } = await readHistoryRows(db, PAGE_SQL, teamId, page);
+  return { entries: rows.map(ledgerEntry), next };
+}
+
+/**
+ * The rows of one page of a team's history — the treasury's, or the roster's edits (roster-edits.mjs) — and the cursor
+ * of the page after them, as `readLedgerPage` says.
+ *
+ * @param {{ query: Function }} db
+ * @param {string} sql a page's query: $1 the team, $2 and $3 the time and id the page comes after, or nulls, and
+ *   `LIMIT $4 + 1`; each row carries its `id` and its `created_at::text` as `at`
+ * @param {string} teamId @param {{ before?: {at: string, id: string}|null, limit?: number }} [page]
+ * @returns {Promise<{ rows: object[], next: string|null }>}
+ * @throws 400 FIELD_INVALID `before` when the cursor's time is none the database takes
+ */
+export async function readHistoryRows(db, sql, teamId, { before = null, limit = LEDGER_PAGE_SIZE } = {}) {
+  let found;
   try {
-    ({ rows } = await db.query(PAGE_SQL, [teamId, before?.at ?? null, before?.id ?? null, limit]));
+    found = (await db.query(sql, [teamId, before?.at ?? null, before?.id ?? null, limit])).rows;
   } catch (error) {
     throw NOT_A_TIME.has(error.code) ? httpError(400, "FIELD_INVALID", { field: "before" }) : error;
   }
-  const page = rows.slice(0, limit);
-  return {
-    entries: page.map(ledgerEntry),
-    next: rows.length > limit ? encodeLedgerCursor(page[page.length - 1]) : null,
-  };
+  const rows = found.slice(0, limit);
+  return { rows, next: found.length > limit ? encodeLedgerCursor(rows[rows.length - 1]) : null };
+}
+
+/** `?limit=` as a page size: a whole number of 1 to 100, and the usual page for anything else. */
+function pageSize(params) {
+  const text = params.get("limit") ?? "";
+  const size = /^\d{1,3}$/.test(text) ? Number(text) : 0;
+  return size >= 1 && size <= MAX_PAGE_SIZE ? size : LEDGER_PAGE_SIZE;
+}
+
+/**
+ * The page a history's query asks for. `?before=` is the cursor it names: none when it is left out or empty — the first
+ * page, so a client may send the cursor it holds, empty while it holds none (R11) — and a 400 for `before` when it is
+ * no cursor of ours.
+ *
+ * @param {URLSearchParams} params
+ * @returns {{ before: {at: string, id: string}|null, limit: number }}
+ */
+export function historyPageOf(params) {
+  const text = params.get("before");
+  const before = text ? decodeLedgerCursor(text) : null;
+  if (text && !before) throw httpError(400, "FIELD_INVALID", { field: "before" });
+  return { before, limit: pageSize(params) };
 }
 
 /**
@@ -148,8 +185,11 @@ export async function countLedgerLines(db, teamId) {
  * @param {{ query: Function }} db
  * @returns {Promise<Date|null>} null when the migration is not on record
  */
-export async function ledgerSince(db) {
-  const { rows } = await db.query("SELECT applied_at FROM schema_migrations WHERE name = '010_team_ledger.sql'");
+export const ledgerSince = (db) => historySince(db, "010_team_ledger.sql");
+
+/** The day a history's migration was applied, as `ledgerSince` says. @param {{ query: Function }} db @param {string} migration */
+export async function historySince(db, migration) {
+  const { rows } = await db.query("SELECT applied_at FROM schema_migrations WHERE name = $1", [migration]);
   return rows[0]?.applied_at ?? null;
 }
 
