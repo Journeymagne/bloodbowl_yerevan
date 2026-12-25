@@ -14,9 +14,9 @@ every change).
 - One row per write, with the author, whether it came through the administration, the time and the changes. A write that
   changes nothing leaves no row.
 - Kept: a save of the roster (`PATCH /api/teams/:id`, `PATCH /api/admin/teams/:id`), a player's death and its undo, the
-  treasury entry by hand and the administrator's treasury fix. The reason of the last two stays in the treasury's
-  history.
-- Not kept: what the site writes itself (a finished match and its undo, a finals bye, the season's closing). Those have
+  treasury entry by hand, the administrator's treasury fix, and an SPP edit outside the match while one is on. The reason
+  of a treasury entry stays in the treasury's history.
+- Not kept: what the site writes itself (the treasury spent before a match, a finished match and its undo, a finals bye, the season's closing). Those have
   records of their own.
 - The history starts empty on the day migration 026 is applied; earlier edits are not guessed.
 - A text is cut to 100 characters and a list to 20 items (with the number left out), so a row stays small.
@@ -31,13 +31,13 @@ every change).
 
 ## Tasks
 
-- [ ] `src/domain/roster/changes.mjs`: `rosterChanges(before, after, { left, joined })`; `test/roster-changes.test.mjs`.
-- [ ] `026_team_roster_edits.sql`, `server/api/roster-edits.mjs`: `recordRosterEdit`, `readRosterEdits`; the five
+- [x] `src/domain/roster/changes.mjs`: `rosterChanges(before, after, { left, joined })`; `test/roster-changes.test.mjs`.
+- [x] `026_team_roster_edits.sql`, `server/api/roster-edits.mjs`: `recordRosterEdit`, `readRosterEdits`; the five
   writers; `test/roster-edits-api.test.mjs`. `START_EMPTY` of the rehearsal names the table.
-- [ ] `GET /api/admin/teams/:id/edits?before=&limit=` → `{ edits, next, since }`.
-- [ ] The card «Edit history» under the administrator's cards: closed until asked, by pages, with «Refresh»;
+- [x] `GET /api/admin/teams/:id/edits?before=&limit=` → `{ edits, next, since }`.
+- [x] The card «Edit history» under the administrator's cards: closed until asked, by pages, with «Refresh»;
   `test/admin-edits.test.mjs`; the mock's answer.
-- [ ] `docs/project-context.md`; the full checks; an independent review.
+- [x] `docs/project-context.md`; the full checks; an independent review.
 
 ## Review focus
 

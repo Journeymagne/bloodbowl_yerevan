@@ -3,7 +3,7 @@
  *
  * `recordRosterEdit` is the one place that inserts `team_roster_edits` rows. Call it inside the transaction that writes
  * the roster, once the write is made: a refused or stale write leaves no row, and a row never outlives its write. What
- * the site writes on its own — a finished match and its undo, a finals bye, the season's closing — is no edit, and has
+ * the site writes on its own — a match's preparation, a finished match and its undo, a finals bye, the season's closing — is no edit, and has
  * records of its own.
  *
  * The pages are the treasury history's (`readHistoryRows`, team-ledger.mjs): newest first, by the row's own time and id.
@@ -32,8 +32,15 @@ const PAGE_SQL = `
  * @param {{ left?: string, joined?: string }} [edit.words] as `rosterChanges` takes them: a death and its undo
  */
 export async function recordRosterEdit(client, { team, after, actor, words }) {
-  const side = (row) => ({ name: row.name, race: teamBySlug(row.base_team_slug), logo: row.logo_data, roster: normalizeDraft(row.roster ?? {}) });
-  const changes = rosterChanges(side(team), side({ ...team, ...after }), words);
+  const side = (row) => ({ name: row.name, race: teamBySlug(row.base_team_slug), slug: row.base_team_slug, logo: row.logo_data, roster: normalizeDraft(row.roster ?? {}) });
+  let changes;
+  try {
+    changes = rosterChanges(side(team), side({ ...team, ...after }), words);
+  } catch (error) {
+    // The history describes a write and never refuses one: a roster it cannot read is said to have changed.
+    console.error(`the edit of team ${team.id} could not be described`, error);
+    changes = [{ field: "undescribed" }];
+  }
   if (!changes.length) return;
   await client.query(
     "INSERT INTO team_roster_edits (saved_team_id, actor_user_id, by_admin, changes) VALUES ($1, $2, $3, $4)",

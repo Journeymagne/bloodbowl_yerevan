@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { callApi, loggingErrors, seedCoach, seedTeam, teamRow, withApiDatabase } from "./helpers/api-db.mjs";
+import { callApi, loggingErrors, seedCoach, seedTeam, sessionFor, teamRow, withApiDatabase } from "./helpers/api-db.mjs";
+import { coaches, startedFriendly, teams } from "./helpers/match-db.mjs";
 import { scratchSkip } from "./helpers/scratch-db.mjs";
 
 // The administration's history of a team's edits (migration 026): a row for every write a person makes to a roster, in
@@ -75,6 +76,27 @@ test("a death, its undo, an entry by hand and an administrator's fix of the trea
     ["boss", true, 1, "returned", "p3"],
     ["orc_boss", false, 1, "died", "p3"],
   ]);
+}));
+
+test("a roster stored oddly takes the writes it took before, and they are in the history", db, () => withApiDatabase(async ({ client }) => {
+  const { owner, boss, id } = await league(client);
+  for (const slug of ["teams/human", "teams/gone"]) {
+    await client.query("UPDATE saved_teams SET base_team_slug = $2, roster = jsonb_set(roster, '{players,0,extraSkills}', '\"Block\"') WHERE id = $1", [id, slug]);
+    const { revision } = await teamRow(client, id);
+    assert.equal((await callApi("POST", `/api/teams/${id}/treasury`, { token: owner.token, body: { delta: 5, reason: "sponsor", revision } })).status, 201, slug);
+    assert.equal((await callApi("POST", `/api/teams/${id}/players/${slug.endsWith("gone") ? "p6" : "p5"}/death`, { token: owner.token, body: { cause: "Fell", revision: revision + 1 } })).status, 201, slug);
+  }
+  assert.deepEqual((await linesOf(id, boss.token)).map(({ changes }) => changes.map(({ field }) => field)), [["died"], ["treasury"], ["died"], ["treasury"]]);
+}));
+
+test("an edit of a player's SPP during a match is in the history at once, each step from what the last one left", db, () => withApiDatabase(async ({ client }) => {
+  await startedFriendly(client);
+  const boss = await seedCoach(client, "boss", { admin: true }), token = await sessionFor(client, coaches.home.id);
+  const { roster: { players: [{ id: playerId }] } } = await teamRow(client, teams.home);
+  const tap = (delta) => callApi("POST", `/api/teams/${teams.home}/events`, { token, body: { playerId, counter: "completions", delta } });
+  assert.deepEqual([(await tap(1)).status, (await tap(1)).status, (await tap(-1)).status, (await tap(-1)).status, (await tap(-1)).status], [201, 201, 201, 201, 409]);
+  const steps = (await linesOf(teams.home, boss.token)).map(({ changes: [{ field, key, from, to }] }) => [field, key, from, to]);
+  assert.deepEqual(steps, [["spp", "completions", 1, 0], ["spp", "completions", 2, 1], ["spp", "completions", 1, 2], ["spp", "completions", 0, 1]]);
 }));
 
 test("only an administrator reads it, and only of a team that is there", db, () => withApiDatabase(async ({ client }) => {

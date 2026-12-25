@@ -13,6 +13,8 @@ import { formatDay, formatMoment, formatMoney } from "../../../core/format.mjs";
 import { t } from "../../../core/i18n.mjs";
 import { adminRequest } from "../../../data/admin.mjs";
 import { raceTitleOf } from "../../../data/teams.mjs";
+import { advancementTypeLabels } from "../../../domain/league-rules.mjs";
+import { PLAYER_STATS } from "../../../domain/roster/values.mjs";
 import { renderFoldButton } from "../../../ui/button.mjs";
 
 /** How many edits a page holds. */
@@ -33,20 +35,24 @@ const plain = (value) => (value === null || value === undefined || value === "" 
 const money = (value) => (typeof value === "number" ? formatMoney(value) : ABSENT());
 /** A step of a characteristic, with its sign (a real minus, U+2212). */
 const signed = (value) => (value > 0 ? `+${value}` : String(value).replace("-", "−"));
-const absence = (code) => (code ? (code === "other" ? t("adminTeam.edits.absence.other") : t(`teamRoster.injury.${code}`)) : ABSENT());
+/** The reasons of an absence that are an injury's. */
+const INJURIES = ["miss", "niggling", "lasting"];
+const reason = (code, key) => (code ? (INJURIES.includes(code) ? t(`teamRoster.injury.${code}`) : t("adminTeam.edits.absence.other")) + (key ? ` (${statName(key)})` : "") : ABSENT());
+/** A characteristic; the keys a roster keeps that are none are said together. */
+const statName = (key) => (PLAYER_STATS.includes(key) ? t(`stats.${key}`) : t("adminTeam.edits.otherStats"));
 
 /** «label: was → is», each side as `say` puts it. */
 const moved = (name, { from, to }, say = plain) => word("value", { label: name, from: say(from), to: say(to) });
 const field = (name, say) => (change) => moved(label(name), change, say);
 const staff = (change) => moved(t(`savedRoster.${change.field}`), change);
-const stat = (change) => moved(label(change.field, { stat: t(`stats.${change.key}`) }), change, signed);
+const stat = (change) => moved(label(change.field, { stat: statName(change.key) }), change, signed);
 const mark = (change) => t(`adminTeam.edits.${change.field}.${change.to ? "on" : "off"}`);
 const place = ({ field: name, position }) => word(name, { position: plain(position) });
 
 /** One item of a list: the skill or the characteristic, and how it was taken. */
 function itemWords({ type, skill, stat: key }) {
-  const how = type ? t(`teamAdvance.typeShort.${type}`) : "";
-  const what = skill ?? (key ? t(`stats.${key}`) : "");
+  const how = Object.hasOwn(advancementTypeLabels, type ?? "") ? t(`teamAdvance.typeShort.${type}`) : "";
+  const what = skill ?? (key ? statName(key) : "");
   return what && how ? `${what} (${how})` : what || how;
 }
 
@@ -56,7 +62,7 @@ function list({ field: name, added = [], removed = [], more = 0 }) {
 }
 
 const logo = ({ from, to }) => t(`adminTeam.edits.logo.${from && to ? "changed" : to ? "added" : "removed"}`);
-const why = (change) => field("absence", absence)(change) + (change.note ? ` («${change.note}»)` : "");
+const why = ({ from, to, fromStat, toStat, note }) => word("value", { label: label("absence"), from: reason(from, fromStat), to: reason(to, toStat) }) + (note ? ` («${note}»)` : "");
 
 /** The words of each kind of change src/domain/roster/changes.mjs names, by its `field`. */
 const WORDS = {
@@ -74,7 +80,8 @@ const WORDS = {
   spp: (change) => moved(t(`teamRoster.counter.${change.key}`), change),
   advancements: list, skills: list, favouredSkills: list, hatreds: list, adminAdd: list, adminRemove: list,
   statMods: stat, injuryStatMods: stat, niggling: field("niggling"),
-  skipNextGame: mark, retired: mark, purchased: mark, absence: why,
+  skipNextGame: mark, retired: mark, purchased: mark, absence: why, absenceNote: field("absenceNote"),
+  advancementOrder: () => word("advancementOrder"), advancementDetail: () => word("advancementDetail"),
   contracts: field("contracts"), completedContracts: field("completedContracts"),
   purchaseRefund: field("purchaseRefund", money),
   adminValue: field("adminValue", (value) => (value === null ? word("counted") : money(value))),

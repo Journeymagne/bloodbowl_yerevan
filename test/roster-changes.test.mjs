@@ -80,6 +80,38 @@ test("players put in another order are one change; one who leaves or joins moves
 /** Fields that say nothing of their own: which team is open, copies of the columns, and counts read off the players. */
 const DERIVED = ["editingTeamId", "teamSlug", "teamName", "logoData", "roster", "players"];
 
+const one = (over) => side({ players: [player("a", over)] });
+const said = (was, is) => rosterChanges(one(was), one(is)).map(({ player: who, ...change }) => { assert.equal(who.id, "a"); return change; });
+
+test("advancements put in another order are said, as is a change of a roll alone", () => {
+  const block = { type: "random", grants: { skill: "Block" } }, speed = { type: "stat", grants: { stat: "ma" } };
+  assert.deepEqual(said({ advancements: [block, speed] }, { advancements: [speed, block] }), [{ field: "advancementOrder" }]);
+  assert.deepEqual(said({ advancements: [block] }, { advancements: [{ ...block, roll: { via: "table" } }] }), [{ field: "advancementDetail" }]);
+  assert.deepEqual(said({ advancements: [block] }, { advancements: [block, speed] }), [{ field: "advancements", added: [{ type: "stat", stat: "ma" }] }]);
+});
+
+test("staff counted as bought is said where it did not move with the count", () => {
+  const staff = (bribes, bought) => side({ bribes, purchasedStaff: { bribes: bought } });
+  const fields = (was, is) => rosterChanges(was, is).map(({ field }) => field);
+  assert.deepEqual(rosterChanges(staff(1, 0), staff(2, 9)), [{ field: "bribes", from: 1, to: 2 }, { field: "purchasedStaff", key: "bribes", from: 0, to: 9 }]);
+  assert.deepEqual([fields(staff(1, 0), staff(2, 1)), fields(staff(3, 1), staff(1, 0)), fields(staff(1, 0), staff(2, 0))], [["bribes"], ["bribes"], ["bribes"]]);
+});
+
+test("a modifier of no characteristic, the characteristic of an absence and its note are said", () => {
+  assert.deepEqual(said({}, { injuryStatMods: { foo: 50 } }), [{ field: "injuryStatMods", key: "other", from: 0, to: 50 }]);
+  const away = (absence) => ({ skipNextGame: true, absence });
+  assert.deepEqual(said(away({ code: "lasting", stat: "ma" }), away({ code: "lasting", stat: "st" })), [{ field: "absence", from: "lasting", to: "lasting", fromStat: "ma", toStat: "st" }]);
+  assert.deepEqual(said(away({ code: "other", note: "ill" }), away({ code: "other" })), [{ field: "absenceNote", from: "ill", to: "" }]);
+});
+
+test("two lists as long as a body may carry are compared at once", () => {
+  const skills = (letter) => ({ extraSkills: Array.from({ length: 60_000 }, (_, at) => `${letter}${at}`) });
+  const was = one(skills("a")), is = one(skills("b")), started = performance.now();
+  assert.equal(rosterChanges(was, is).length, 1);
+  assert.equal(rosterChanges(was, { ...was, name: "Boyz" }).length, 1);
+  assert.ok(performance.now() - started < 3000);
+});
+
 test("every field of a stored roster is compared, whatever is added to its shape", () => {
   const other = { text: "x", count: 3, staff: { bribes: 1 } };
   for (const { name, kind } of DRAFT_FIELDS.filter((field) => !DERIVED.includes(field.name))) {
@@ -126,6 +158,13 @@ test("a long text and a long list are cut, and the list says how many it left ou
 test("an older or a broken roster is compared without failing, and reading it anew is no change", () => {
   const old = { rerolls: 2, players: [null, 5, { id: 7, rowIndex: 0, captain: true, niglingInjury: true, extraSkills: ["Block"] }, { id: "far", rowIndex: 99 }] };
   const before = { name: "R", race, logo: undefined, roster: normalizeDraft(old) };
-  assert.deepEqual(rosterChanges(before, { name: "R", race, logo: null, roster: read(old) }), []);
+  assert.deepEqual(rosterChanges(before, { name: "R", race, logo: null, roster: read(old) }).map(({ player: who, field }) => [who.id, field]),
+    [["far", "left"]], "the one whose place the race does not have is dropped by a save, and that is said");
+  const broken = { players: [{ id: "a", rowIndex: 0, name: "P-a", extraSkills: "Block", favouredSkills: {}, advancements: [null, 5], acquiredHatreds: 1, adminEdit: { add: "x" }, statMods: "y" }] };
+  for (const known of [race, null]) {
+    const team = { name: "R", race: known, slug: "teams/gone", roster: normalizeDraft(broken) };
+    assert.deepEqual(rosterChanges(team, { ...team, roster: { ...team.roster, treasury: 5 } }), [{ field: "treasury", from: 0, to: 5 }]);
+    if (!known) assert.deepEqual(rosterChanges(team, { ...team, race }), [{ field: "race", from: "teams/gone", to: "teams/orc" }, { player: { id: "a", number: "1", name: "P-a" }, field: "position", from: "", to: rows[0].position }]);
+  }
   assert.deepEqual(rosterChanges({ name: "R", race: null, roster: normalizeDraft(old) }, { name: "R", race: null, roster: normalizeDraft(old) }), []);
 });

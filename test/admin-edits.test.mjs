@@ -114,6 +114,8 @@ test("each change in words", () => {
   assert.equal(said({ player: WHO, field: "injuryStatMods", key: "ag", from: 0, to: -1 }), "AG, injury: 0 → −1");
   assert.equal(said({ player: WHO, field: "captain", from: false, to: true }), "made captain");
   assert.equal(said({ player: WHO, field: "absence", from: null, to: "miss", note: "knee" }), "Reason for the absence: none → Seriously Hurt («knee»)");
+  assert.equal(said({ player: WHO, field: "absence", from: "lasting", to: "a later one", fromStat: "ma" }), "Reason for the absence: Lasting Injury (MA) → Other reason");
+  assert.equal(said({ player: WHO, field: "injuryStatMods", key: "other", from: 0, to: 50 }), "Other modifiers, injury: 0 → +50");
   assert.equal(said({ player: WHO, field: "adminValue", from: null, to: 90 }), "Value set by an administrator: calculated → 90k");
   assert.equal(said({ player: WHO, field: "advancements", added: [{ type: "secondary", skill: "Guard" }, { type: "stat", stat: "ma" }], removed: [{ type: "random", skill: "Block" }], more: 4 }),
     "Advancements: + Guard (Secondary), + MA (Characteristic), − Block (Random primary), 4 more");
@@ -137,7 +139,7 @@ test("a player's changes stand together under his name, and hostile text is text
 
 test("every kind of change the server names has its words, in both languages", () => {
   const source = readFileSync(new URL("../src/domain/roster/changes.mjs", import.meta.url), "utf8");
-  const fields = new Set([...source.matchAll(/(?:scalar|text|listed|counts)\("(\w+)"|field: "(\w+)"/g)].map(([, a, b]) => a ?? b));
+  const fields = new Set([...source.matchAll(/(?:scalar|text|listed|counts|statChanges|listChange)\("(\w+)"|field: "(\w+)"/g)].map(([, a, b]) => a ?? b));
   assert.ok(fields.size > 25, [...fields].join());
   for (const field of [...fields, "died", "returned"]) {
     assert.notEqual(changeWords({ field, key: "ma", from: false, to: true, added: [{ skill: "x" }], position: "x" }), "Another change", field);
