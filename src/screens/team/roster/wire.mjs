@@ -156,9 +156,9 @@ function wireCounters(root, { onFixStep, onAdminStaff, onRefused }) {
 /**
  * The admin's block (stage 12, admin-block.mjs): the treasury's fields as they are typed — the screen is patched, so a
  * field keeps its focus and its caret — and «Save the fix»; «+ Add a fallen player afterwards» (not when closed), its
- * sheet's fields as they are typed or chosen, and «Add».
+ * sheet's fields as they are typed or chosen, and «Add»; the buttons of the history of edits (admin-edits.mjs).
  */
-function wireAdmin(root, { onAdminTreasury, onAdminTreasuryField, onAdminFallen, onAdminFallenField, onAdminFallenSend }) {
+function wireAdmin(root, { onAdminTreasury, onAdminTreasuryField, onAdminFallen, onAdminFallenField, onAdminFallenSend, onAdminEdits }) {
   const typed = (fields, onField, types) => Object.entries(fields)
     .flatMap(([field, id]) => types.map((type) => delegate(root, type, `#${id}`, (event, input) => onField(field, input.value))));
   return [
@@ -167,6 +167,7 @@ function wireAdmin(root, { onAdminTreasury, onAdminTreasuryField, onAdminFallen,
     onPlayerButton(root, "data-admin-fallen", onAdminFallen),
     ...typed(FALLEN_FIELDS, onAdminFallenField, ["input", "change"]),
     delegate(root, "click", "[data-admin-fallen-send]", () => onAdminFallenSend()),
+    delegate(root, "click", "[data-admin-edits]", (event, button) => onAdminEdits(button.getAttribute("data-admin-edits"), button)),
   ];
 }
 
@@ -333,6 +334,7 @@ export function wireReasons(root, { onInjuryChoice, onMarkChoice, onAdvanceType 
  * @param {(key: string, button: Element) => void} handlers.onAdminFallen «+ Add a fallen player afterwards» (not when it is closed)
  * @param {(field: string, value: string) => void} handlers.onAdminFallenField a field of its sheet, as typed or chosen
  * @param {() => void} handlers.onAdminFallenSend «Add» in its sheet
+ * @param {(action: "toggle"|"refresh"|"more", button: Element) => void} handlers.onAdminEdits a button of the history of edits
  * @returns {() => void} takes every listener off
  */
 export function wireRoster(root, handlers) {

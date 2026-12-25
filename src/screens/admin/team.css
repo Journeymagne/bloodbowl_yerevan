@@ -210,3 +210,48 @@
 @media (min-width: 901px) {
   .g-adminteam__btn { min-height: 40px; }
 }
+
+/* «Edit history», under the band and as wide: an edit is its head — who and when — and its changes, one under the other. */
+.g-adminteam__edits { gap: var(--space-8); }
+.g-adminedits,
+.g-adminedits__changes {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.g-adminedits__edit {
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-12) 0;
+  border-bottom: 1px solid var(--line);
+}
+.g-adminedits__edit:last-child { border-bottom: 0; }
+.g-adminedits__head {
+  margin: 0 0 var(--space-4);
+  color: var(--muted);
+  font: 400 13px/1.4 var(--font-body);
+  letter-spacing: 0;
+  text-transform: none;
+  overflow-wrap: anywhere;
+}
+.g-adminedits__author,
+.g-adminedits__player {
+  color: var(--ink);
+  font-weight: 700;
+}
+.g-adminedits__change {
+  margin: 0;
+  padding: 0;
+  color: var(--ink);
+  font: 400 15px/1.45 var(--font-body);
+  letter-spacing: 0;
+  text-transform: none;
+  overflow-wrap: anywhere;
+}
+.g-adminedits__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-20);
+  min-width: 0;
+}

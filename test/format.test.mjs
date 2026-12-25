@@ -4,7 +4,7 @@ import test from "node:test";
 
 import "./helpers/ui.mjs";
 import { setLocale } from "../src/core/i18n.mjs";
-import { formatDay, formatMoney } from "../src/core/format.mjs";
+import { formatDay, formatMoment, formatMoney } from "../src/core/format.mjs";
 
 test("money is in thousands with the page's grouping and one decimal at most", () => {
   setLocale("ru");
@@ -39,6 +39,12 @@ test("a day is written the page's way, with the year when asked", () => {
   } finally {
     setLocale("en");
   }
+});
+
+test("a moment is the day with its year, the hours and the minutes; a dash for none", () => {
+  const noon = new Date(2026, 9, 18, 12, 5);
+  assert.equal(formatMoment(noon.toISOString()), "18 Oct 2026, 12:05");
+  assert.equal(formatMoment("not a date"), "—");
 });
 
 test("a day that is none is a dash, not a date of 1970 or \"Invalid Date\"", () => {

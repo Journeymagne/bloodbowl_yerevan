@@ -270,6 +270,15 @@ test("the switch of registration: open at the start, moved by an admin with true
   assert.deepEqual(await ask(coachMock, "GET", "/api/auth/registration"), { status: 200, payload: { open: true } });
 });
 
+test("a team's history of edits comes on two pages, for the admin alone", async () => {
+  const mock = freshMock();
+  const page = async (query, from = mock) => answerAdmin({ method: "GET", url: `/api/admin/teams/rt1/edits${query}` }, "/api/admin/teams/rt1/edits", from);
+  const first = (await page("?limit=20")).payload, rest = (await page(`?limit=20&before=${first.next}`)).payload;
+  assert.deepEqual([first.edits.length, rest.edits.length, rest.next], [3, 1, null]);
+  assert.deepEqual(Object.keys(first.edits[0]).sort(), ["author", "byAdmin", "changes", "createdAt", "id"]);
+  assert.deepEqual(codeOf(await page("", freshMock({ admin: false }))), [403, "ADMIN_REQUIRED"]);
+});
+
 test("mock-api.mjs asks the administration right after the sign-in, and its player pages answer none of the admin's routes", () => {
   const api = readFileSync(new URL("../scripts/mock-api.mjs", import.meta.url), "utf8");
   assert.match(api, /import \{ answerAdmin \} from "\.\/mock\/admin\.mjs";/);
